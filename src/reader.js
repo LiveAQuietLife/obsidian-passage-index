@@ -51,6 +51,32 @@ function buildAliases(books) {
   return map;
 }
 
+// Psalm references marked "LXX" use the Greek numbering (Ps 88:38 LXX = Ps 89:37 in English).
+// Greek chapters → Hebrew chapters, then Hebrew verse numbers (titles counted as verses) → English.
+const PS_TITLE1 = new Set([3, 4, 5, 6, 7, 8, 9, 12, 13, 18, 19, 20, 21, 22, 30, 31, 34, 36, 38, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 53, 55, 56, 57, 58, 59, 61, 62, 63, 64, 65, 67, 68, 69, 70, 75, 76, 77, 80, 81, 83, 84, 85, 88, 89, 92, 102, 108, 140, 142]);
+const PS_TITLE2 = new Set([51, 52, 54, 60]);
+function lxxPsalmToMT(c, v) {
+  if (c <= 8 || c >= 148) return [c, v];
+  if (c === 9) return v != null && v >= 22 ? [10, v - 21] : [9, v];
+  if (c <= 112) return [c + 1, v];
+  if (c === 113) return v != null && v >= 9 ? [115, v - 8] : [114, v];
+  if (c === 114) return [116, v];
+  if (c === 115) return [116, v == null ? v : v + 9];
+  if (c <= 145) return [c + 1, v];
+  if (c === 146) return [147, v];
+  return [147, v == null ? v : v + 11];
+}
+function lxxPsalm(c, v, isEnd) {
+  let [mc, mv] = lxxPsalmToMT(c, v);
+  if (mv == null) {
+    if (isEnd && (c === 9 || c === 113)) mc += 1;
+    return [mc, null];
+  }
+  const off = PS_TITLE2.has(mc) ? 2 : PS_TITLE1.has(mc) ? 1 : 0;
+  return [mc, Math.max(1, mv - off)];
+}
+const RE_LXX_AFTER = new RegExp(`^${SP}*(?:[([]LXX[)\\]]|LXX)(?![\\p{L}\\d])`, "u");
+
 function createReader(books = BOOKS) {
   const aliases = buildAliases(books);
   const keys = [...aliases.keys()].sort((a, b) => b.length - a.length);
@@ -213,6 +239,13 @@ function createReader(books = BOOKS) {
         }
         if (!push(rc, rv, rc2, rv2, l.end, rend)) break;
         curC = rc2; hasVerse = rv !== null; end = rend;
+      }
+      if (info.id === 19 && RE_LXX_AFTER.test(text.slice(end, end + 12))) {
+        for (const r of refs) {
+          [r.c1, r.v1] = lxxPsalm(r.c1, r.v1, false);
+          [r.c2, r.v2] = lxxPsalm(r.c2, r.v2, true);
+          r.lxx = true;
+        }
       }
 
       for (const r of refs) {

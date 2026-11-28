@@ -123,8 +123,11 @@
 .pi-verse-text.is-poetry .pi-verse { display: block; margin-bottom: 4px; }
 .pi-verse-note, .pi-verse-missing, .pi-verse-more { color: var(--text-faint); font-style: italic; }
 .pi-verse-more { margin-top: 4px; }
-/* No tooltip on top of the pop-up (only while it is open; plain hover keeps its tooltip). */
-body.pi-verse-open .tooltip { display: none; }
+/* No tooltip on top of the pop-up (only while it is open; plain hover keeps its tooltip).
+   visibility, not display: none. Obsidian measures a tooltip when it appears and fixes that
+   width on it; hidden with display: none it measured 0 and showed one letter per line once
+   the pop-up closed. */
+body.pi-verse-open .tooltip { visibility: hidden; }
 
 /* Settings tabs */
 .pi-settings-tabs {
@@ -215,6 +218,7 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-topics.is-empty > summary { color: var(--text-faint); }
 .passage-index .pi-topic { background: var(--color-purple, var(--interactive-accent)); color: var(--text-on-accent); opacity: 0.85; }
 .passage-index .pi-topic-row.is-linked { opacity: 0.6; }
+.passage-index .pi-item.is-linked:not(.pi-topic-row) .pi-name { opacity: 0.6; }
 .passage-index .pi-linked { font-style: italic; }
 .passage-index .pi-via { color: var(--text-muted); font-size: var(--font-ui-smaller); margin-top: 1px; }
 .passage-index .pi-via-ref { color: var(--text-normal); }
@@ -390,7 +394,7 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-star-larger { padding: 2px; }
 
 /* Main passage in the pane header: click or Ctrl+hover shows its text. */
-.passage-index .pi-main-ref { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.passage-index .pi-main-ref { cursor: pointer; text-decoration-line: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
 .passage-index .pi-main-ref:hover { color: var(--text-accent); }
 /* The trail's list (click the footprints): its notes, × to remove one. */
 .passage-index .pi-trail-icon.clickable { cursor: pointer; }
@@ -404,3 +408,10 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-trail-here { color: var(--text-faint); font-style: italic; }
 .passage-index .pi-trail-remove { padding: 1px; }
 .passage-index .pi-trail-remove svg { width: 12px; height: 12px; }
+
+/* Connections: passages set aside for one centre (right-click a passage) */
+.passage-index .pi-star-link.is-aside .pi-star-line { opacity: 0.18; stroke-dasharray: 3 4; }
+.passage-index .pi-star-link.is-aside.is-selected .pi-star-line { opacity: 0.6; }
+.passage-index .pi-star-node.is-aside circle { opacity: 0.35; }
+.passage-index .pi-star-node.is-aside .pi-star-text { fill: var(--text-faint); }
+.passage-index .pi-star-acts { display: inline-flex; gap: 10px; white-space: nowrap; }

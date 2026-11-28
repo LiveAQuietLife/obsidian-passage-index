@@ -68,8 +68,13 @@ const plainLinks = (s) => s.replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2").replac
 // text can appear earlier, e.g. in a masked link target (bug 3).
 // "(quoted by; …)", "(alluded to by)", "(echoed by)" -> reverse: the listed text uses this
 // note's passage, so the line belongs under Used by rather than Uses.
-// Paragraph number of each line: lines with no blank line between them share one (a list, a
-// quote, a callout); a heading is a paragraph of its own; the frontmatter is paragraph 0.
+// Paragraph number of each line: lines with no blank line between them share one (a quote, a
+// callout); a heading is a paragraph of its own; the frontmatter is paragraph 0.
+// Each top-level list item (with its indented sub-items and continuation lines) and each table
+// row is a paragraph of its own (0.4.1): an Intertexts list or a table is a set of separate
+// claims, not one discussion (user, 2026-11-22: Exod 19:6 picked up Exod 3:14, Ps 89 and Zech 4
+// from the next lines of an Intertexts list).
+const LIST_ITEM = /^([-*+]|\d+[.)])\s/;
 function paragraphs(lines, bodyStart) {
   const out = new Array(lines.length).fill(0);
   let id = 1, open = false;
@@ -77,6 +82,9 @@ function paragraphs(lines, bodyStart) {
     const t = lines[i].trim();
     if (!t) { if (open) id++; open = false; out[i] = -1; continue; }
     if (/^#{1,6}\s/.test(t)) { if (open) id++; out[i] = id++; open = false; continue; }
+    const body = lines[i].replace(/^\s*(>\s?)+/, "");        // inside a quote or callout too
+    const item = LIST_ITEM.test(body) && !/^(\t| {2,})/.test(body);
+    if (open && (item || t.startsWith("|"))) id++;
     out[i] = id; open = true;
   }
   return out;

@@ -132,11 +132,24 @@ t("alsoCited reused until a note changes (bug 16)", () => {
       "### 1:6 \"a kingdom\"", "Exod 19:6.",
     ].join("\n"), "Revelation 1v4-6");
     const books = (s) => s.dots.map((d) => format(d.ref));
-    // Same paragraph (a list with no blank line counts as one), and the note's own passage.
-    assert.deepStrictEqual(books(verseStar(ix5, isa)), ["Exodus 3:14", "Deuteronomy 32:39", "Isaiah 44:6", "Revelation 1:4–6"]);
+    // Same paragraph, and the note's own passage. A list item is a paragraph of its own (0.4.1),
+    // so the bullet right after the line doesn't count.
+    assert.deepStrictEqual(books(verseStar(ix5, isa)), ["Exodus 3:14", "Isaiah 44:6", "Revelation 1:4–6"]);
     // A verse heading: its section (sub-headings too), not the next verse's.
     const s15 = verseStar(ix5, { book: 66, c1: 1, v1: 5, c2: 1, v2: 5 });
     assert.deepStrictEqual(books(s15), ["Psalms 89:27", "Isaiah 55:3", "Colossians 1:18"]);
+  });
+  t("star: each list item and table row is its own paragraph (0.4.1)", () => {
+    const ix8 = new PassageIndex(createReader(), {});
+    ix8.setFile("Revelation 1v4-6.md", [
+      "## Intertexts", "", "- Exodus 3:14 (alludes to)", "- Psalm 89:27-37 (alludes to)",
+      "- Exodus 19:6 (alludes to); cf. 1 Pet 2:9", "  - sub-item: Exod 24:4-8", "- Zechariah 4:2-7 (alludes to)", "",
+      "| OT | Rev |", "|---|---|", "| Exod 19:6 | 1:6 |", "| Zech 4:10 | 5:6 |", "",
+      "> [!note]", "> - Exod 19:6 and Isa 61:6", "> - Dan 7:22",
+    ].join("\n"), "Revelation 1v4-6");
+    const s = verseStar(ix8, { book: 2, c1: 19, v1: 6, c2: 19, v2: 6 });
+    // Its own item, its sub-item, its table row (Rev 1:6 is in the main passage anyway) and its callout item.
+    assert.deepStrictEqual(s.dots.map((d) => format(d.ref)), ["Exodus 24:4–8", "Isaiah 61:6", "1 Peter 2:9", "Revelation 1:4–6"]);
   });
   t("star: a heading with a full reference marks its section, in any note", () => {
     const ix7 = new PassageIndex(createReader(), {});

@@ -873,8 +873,12 @@ class PassageIndexPlugin extends Plugin {
       let data = null;
       try {
         const path = this.biblePath(id);
-        if (VALID_ID.test(id || "") && await this.app.vault.adapter.exists(path)) {
-          const b = JSON.parse(await this.app.vault.adapter.read(path));
+        // The pop-up's translation is read once and kept (loadBible): take the headings from
+        // it rather than read and parse the same file again (bug 10).
+        const b = id === this.settings.bibleTranslation ? await this.loadBible(id)
+          : VALID_ID.test(id || "") && await this.app.vault.adapter.exists(path)
+            ? JSON.parse(await this.app.vault.adapter.read(path)) : null;
+        if (b) {
           if (b.sections && Object.keys(b.sections).length) {
             const books = {};
             for (const [k, chs] of Object.entries(b.books || {})) books[k] = chs.map((c) => ({ length: c.length }));
@@ -1236,14 +1240,58 @@ function drawVerseStar(wrap, plugin, st, opts) {
     sw.addEventListener("click", () => { st.all = !st.all; opts.rerender(); });
   }
 
-  drawStarSvg(wrap, opts, focus, dots, st, go, showAll);
+  // Set aside (per centre, saved in settings.starAside): a passage the user judges isn't a real
+  // connection for this centre is faded, not removed. Right-click a dot or line, or use the
+  // link under the diagram. The notes themselves don't change.
+  const asideKey = refKey(focus);
+  const asideRefs = () => plugin.settings.starAside?.[asideKey] || [];
+  const vlo = (r) => r.c1 * 1000 + (r.v1 ?? 0), vhi = (r) => r.c2 * 1000 + (r.v2 ?? 999);
+  const overlaps = (a, b) => a.book === b.book && vlo(a) <= vhi(b) && vlo(b) <= vhi(a);
+  const isAside = (d) => asideRefs().some((r) => overlaps(r, d.ref));
+  const setAside = async (d, on) => {
+    const all = plugin.settings.starAside ||= {};
+    const rest = asideRefs().filter((r) => !overlaps(r, d.ref));
+    if (on) rest.push({ book: d.ref.book, c1: d.ref.c1, v1: d.ref.v1, c2: d.ref.c2, v2: d.ref.v2 });
+    if (rest.length) all[asideKey] = rest;
+    else delete all[asideKey];
+    await plugin.saveSettings();
+    opts.rerender();
+  };
+  const asideDots = s.dots.filter(isAside);
+  if (asideDots.length) {
+    const chip = bar.createSpan({ cls: "pi-also-chip pi-star-switch", text: `${asideDots.length} set aside · restore` });
+    chip.setAttr("aria-label", `Set aside for ${here}: ${asideDots.map((d) => name(d.ref)).join(", ")}. Click to restore them all.`);
+    chip.addEventListener("click", async () => {
+      delete plugin.settings.starAside[asideKey];
+      await plugin.saveSettings();
+      opts.rerender();
+    });
+  }
+  const aside = {
+    has: isAside,
+    menu: (evt, d) => {
+      evt.preventDefault();
+      const on = isAside(d);
+      const menu = new Menu();
+      menu.addItem((m) => m.setTitle(on ? `Restore ${name(d.ref)}` : `Set aside ${name(d.ref)} for ${here}`)
+        .setIcon(on ? "undo-2" : "eye-off").onClick(() => setAside(d, !on)));
+      menu.showAtMouseEvent(evt);
+    },
+  };
+
+  drawStarSvg(wrap, opts, focus, dots, st, go, showAll, aside);
 
   const sel = st.sel && dots.find((d) => d.key === st.sel);
   if (!sel) { wrap.createDiv({ cls: "pi-none", text: "Click a line for the notes behind it, or a passage to put it in the centre." }); return; }
   const lab = wrap.createDiv({ cls: "pi-map-label pi-star-sel" });
-  lab.createSpan({ text: `${here} and ${name(sel.ref)} — ${plural(sel.notes.length, "note")}` });
+  lab.createSpan({ text: `${here} and ${name(sel.ref)} — ${plural(sel.notes.length, "note")}` + (isAside(sel) ? " (set aside)" : "") });
+  const acts = lab.createSpan({ cls: "pi-star-acts" });
+  const ac = acts.createEl("a", { cls: "pi-star-go", text: isAside(sel) ? "Restore" : "Set aside", href: "#" });
+  ac.setAttr("aria-label", isAside(sel) ? `Bring ${name(sel.ref)} back into the map for ${here}`
+    : `Fade ${name(sel.ref)} on the map for ${here} only; your notes don't change`);
+  ac.addEventListener("click", (evt) => { evt.preventDefault(); setAside(sel, !isAside(sel)); });
   if (sel.book <= 66) {
-    const c = lab.createEl("a", { cls: "pi-star-go", text: "Centre here", href: "#" });
+    const c = acts.createEl("a", { cls: "pi-star-go", text: "Centre here", href: "#" });
     c.addEventListener("click", (evt) => { evt.preventDefault(); go(sel.ref); });
   }
   const list = wrap.createDiv({ cls: "pi-list" });
@@ -1252,7 +1300,7 @@ function drawVerseStar(wrap, plugin, st, opts) {
 
 // Plain SVG, no library. Dots sit on an ellipse, spaced evenly top to bottom on each side, so
 // labels never overlap however many there are. The tab's star is wider, with full book names.
-function drawStarSvg(wrap, opts, focus, dots, st, go, showAll) {
+function drawStarSvg(wrap, opts, focus, dots, st, go, showAll, aside = null) {
   const big = !!opts.big;
   const W = big ? 820 : 340, cx = W / 2, a = big ? 220 : 64, row = big ? 22 : 17, pad = big ? 24 : 16;
   const name = big ? format : shortRef;
@@ -1279,16 +1327,20 @@ function drawStarSvg(wrap, opts, focus, dots, st, go, showAll) {
   for (const p of pts) {
     const n = p.d.notes.length;
     const selected = st.sel === p.d.key;
-    const g = lines.createSvg("g", { cls: classes(`pi-star-link ${kind(p.d.book)}` + (selected ? " is-selected" : "") + (n < 2 && showAll ? " is-thin" : "")) });
-    tip(g, `${format(focus)} and ${format(p.d.ref)}: ${plural(n, "note")}`);
+    const off = !!aside?.has(p.d);
+    const g = lines.createSvg("g", { cls: classes(`pi-star-link ${kind(p.d.book)}` + (selected ? " is-selected" : "") + (n < 2 && showAll ? " is-thin" : "") + (off ? " is-aside" : "")) });
+    tip(g, `${format(focus)} and ${format(p.d.ref)}: ${plural(n, "note")}` + (off ? " (set aside; right-click to restore)" : ""));
+    if (aside) g.addEventListener("contextmenu", (evt) => aside.menu(evt, p.d));
     const xy = { x1: cx, y1: cy, x2: p.x, y2: p.y };
     g.createSvg("line", { cls: "pi-star-line", attr: { ...xy, "stroke-width": width(n) } });
     g.createSvg("line", { cls: "pi-star-hit", attr: { ...xy, "stroke-width": 10 } });
     g.addEventListener("click", () => { st.sel = selected ? null : p.d.key; opts.rerender(); });
 
     const can = p.d.book <= 66;
-    const node = nodes.createSvg("g", { cls: classes(`pi-star-node ${kind(p.d.book)}` + (selected ? " is-selected" : "") + (can ? "" : " is-fixed")) });
-    tip(node, can ? `${format(p.d.ref)}: ${plural(n, "note")}. Click to put it in the centre.` : `${format(p.d.ref)}: ${plural(n, "note")}`);
+    const node = nodes.createSvg("g", { cls: classes(`pi-star-node ${kind(p.d.book)}` + (selected ? " is-selected" : "") + (can ? "" : " is-fixed") + (off ? " is-aside" : "")) });
+    tip(node, (can ? `${format(p.d.ref)}: ${plural(n, "note")}. Click to put it in the centre.` : `${format(p.d.ref)}: ${plural(n, "note")}`)
+      + (off ? " Set aside; right-click to restore." : " Right-click to set aside."));
+    if (aside) node.addEventListener("contextmenu", (evt) => aside.menu(evt, p.d));
     node.createSvg("circle", { attr: { cx: p.x, cy: p.y, r: (big ? 4 : 3) + Math.min(n, 4) * 0.8 } });
     const text = node.createSvg("text", { cls: "pi-star-text", attr: { x: p.x + p.side * (big ? 10 : 8), y: p.y, "text-anchor": p.side < 0 ? "end" : "start" } });
     text.textContent = name(p.d.ref);
@@ -1763,6 +1815,9 @@ ${was}` : `Section: ${b.s.title}`);
     const meta = top.createSpan({ cls: "pi-meta" });
     if (n.about) meta.createSpan({ cls: "pi-tag pi-about", text: "about", attr: { "aria-label": "A note on this passage: its main passage covers it" } });
     if (this.plugin.isTopic(n.path)) meta.createSpan({ cls: "pi-tag pi-topic", text: "topic" });
+    // This note already links to it (a link anywhere in the note, as Topics shows).
+    const linked = !!(file && this.app.metadataCache.resolvedLinks[file.path]?.[n.path]);
+    if (linked) { item.addClass("is-linked"); meta.createSpan({ cls: "pi-tag pi-linked", text: "linked", attr: { "aria-label": "This note already links to it" } }); }
     meta.createSpan({ cls: `pi-tag pi-${n.match}`, text: n.matchLabel, attr: n.matchTip ? { "aria-label": n.matchTip } : {} });
     if (n.otherGroups) meta.createSpan({ cls: "pi-tag pi-multi", text: `+${n.otherGroups}`, attr: { "aria-label": `Also under ${n.otherGroups} other passage(s) in this note` } });
     meta.createSpan({ cls: "pi-folder", text: n.path.includes("/") ? n.path.split("/")[0] : "/" });
