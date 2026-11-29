@@ -445,3 +445,11 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-nav-btn svg { width: 15px; height: 15px; }
 .passage-index .pi-nav-btn.is-disabled { opacity: 0.3; cursor: default; }
 .passage-index .pi-title-row .pi-title { flex: 1 1 auto; min-width: 0; }
+
+/* Dimmed results (pi-dim / pi-mute): faded, line hidden; the × / eye button shows on hover */
+.passage-index .pi-item.is-dimmed { opacity: 0.45; }
+.passage-index .pi-item.is-dimmed .pi-line { display: none; }
+.passage-index .pi-item.is-dimmed:hover { opacity: 0.8; }
+.passage-index .pi-dim-btn { padding: 0 2px; visibility: hidden; }
+.passage-index .pi-dim-btn svg { width: 12px; height: 12px; }
+.passage-index .pi-item:hover .pi-dim-btn { visibility: visible; }

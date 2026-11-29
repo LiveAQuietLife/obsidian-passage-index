@@ -9,6 +9,7 @@ import { BOOKS } from "./books.js";
 import { coverage, alsoCited, verseStar, marks, level } from "./coverage.js";
 import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
 import { addRelatedLink, RELATED_HEAD } from "./related.js";
+import { DIM_KEY, MUTE_KEY, parseDimEntry, dimEntry, dimList, isMuteOn } from "./dim.js";
 
 // Verse numbers in Bible chapter notes, Live Preview. The notes keep "###### 3" lines (so
 // [[Genesis 1#3]] links work); in a note whose frontmatter has `bible-chapter`, PI hides each
@@ -443,6 +444,64 @@ class PassageIndexPlugin extends Plugin {
     const names = refs.map(format).join(", ");
     new Notice(on ? `Passage Index: ignoring ${names} in this note.`
       : `Passage Index: no longer ignoring ${names}` + (removed.some((x) => !refs.some((r) => format(r) === x)) ? ` (removed ${removed.join(", ")})` : "") + ".");
+  }
+
+  // ---- Dimmed results (see dim.js) --------------------------------------------------------
+  // The note's pi-dim entries that point at an existing note: { path, ref (null = every passage) }.
+  dimEntries(file) {
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const out = [];
+    for (const raw of dimList(fm?.[DIM_KEY])) {
+      const e = parseDimEntry(raw);
+      const dest = e && this.app.metadataCache.getFirstLinkpathDest(e.link, file.path);
+      if (!dest) continue;
+      out.push({ path: dest.path, ref: e.label ? this.reader.parse(e.label)[0] || null : null });
+    }
+    return out;
+  }
+
+  // "here": dimmed under this passage (or every passage) in the note being read; "muted": the
+  // note has pi-mute; null: not dimmed.
+  dimReason(dims, path, ref) {
+    if (this.isMuted(path)) return "muted";
+    return dims.some((d) => d.path === path && (!d.ref || format(d.ref) === format(ref))) ? "here" : null;
+  }
+
+  isMuted(path) {
+    const f = this.app.vault.getAbstractFileByPath(path);
+    return f instanceof TFile && isMuteOn(this.app.metadataCache.getFileCache(f)?.frontmatter?.[MUTE_KEY]);
+  }
+
+  // Dim (on) or undim (off) the note at targetPath under `ref` in `file`'s pane. Undimming also
+  // removes an entry without a passage (which dims it under every passage).
+  async setDim(file, targetPath, ref, on) {
+    const target = this.app.vault.getAbstractFileByPath(targetPath);
+    if (!(target instanceof TFile)) return;
+    const label = format(ref);
+    const matches = (raw, anyPassage) => {
+      const e = parseDimEntry(raw);
+      if (!e || this.app.metadataCache.getFirstLinkpathDest(e.link, file.path)?.path !== targetPath) return false;
+      if (!e.label) return anyPassage;
+      const r = this.reader.parse(e.label)[0];
+      return !!r && format(r) === label;
+    };
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      let list = dimList(fm[DIM_KEY]);
+      if (on) {
+        if (!list.some((x) => matches(x, true))) list.push(dimEntry(this.app.metadataCache.fileToLinktext(target, file.path, true), label));
+      } else list = list.filter((x) => !matches(x, true));
+      if (list.length) fm[DIM_KEY] = list; else delete fm[DIM_KEY];
+    });
+    window.setTimeout(() => this.refreshViews(), 300);
+  }
+
+  // Mute (on) or unmute (off) a note: pi-mute in its own properties dims it in every pane.
+  async setMuted(targetPath, on) {
+    const target = this.app.vault.getAbstractFileByPath(targetPath);
+    if (!(target instanceof TFile)) return;
+    await this.app.fileManager.processFrontMatter(target, (fm) => { if (on) fm[MUTE_KEY] = true; else delete fm[MUTE_KEY]; });
+    new Notice(on ? `Passage Index: ${target.basename} is muted (dimmed in every pane).` : `Passage Index: ${target.basename} is no longer muted.`);
+    window.setTimeout(() => this.refreshViews(), 300);
   }
 
   // Build the whole index. A note that can't be read (error, or no answer within 5 s)
@@ -1686,13 +1745,18 @@ class PassagePane extends ItemView {
         this.openState.set(file.path, st);
       });
     };
+    const dims = this.plugin.dimEntries(file);
     const renderGroup = (parent, g) => {
       // Hidden matches are counted so the group can offer to show them.
       const nBroad = hideBroad ? g.notes.filter((n) => n.broad).length : 0;
       const nChapter = hideChapter ? g.notes.filter((n) => n.chapterOnly && !n.broad).length : 0;
       const hidden = nBroad + nChapter;
       if (hidden) g.notes = g.notes.filter((n) => !isHidden(n));
-      const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length ? "" : " is-empty") });
+      // Dimmed rows (pi-dim here, or pi-mute in the note) go last, faded, and aren't counted.
+      const why = new Map(g.notes.map((n) => [n, this.plugin.dimReason(dims, n.path, g.ref)]));
+      const dimmed = g.notes.filter((n) => why.get(n));
+      if (dimmed.length) g.notes = g.notes.filter((n) => !why.get(n));
+      const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length || dimmed.length ? "" : " is-empty") });
       dets.push(det);
       det.open = this.citeFilter ? true : (remembered[g.key] ?? g.open);
       remember(det, g.key);
@@ -1713,16 +1777,18 @@ class PassagePane extends ItemView {
         });
       }
       this.wireVerse(label, g);
+      const countTip = [hidden ? hiddenText(nChapter, nBroad) : "", dimmed.length ? `${dimmed.length} dimmed` : ""].filter(Boolean).join(", ");
       sum.createSpan({ cls: "pi-count", text: String(g.notes.length),
-        attr: hidden ? { "aria-label": hiddenText(nChapter, nBroad) } : {} });
+        attr: countTip ? { "aria-label": countTip } : {} });
       sum.addEventListener("contextmenu", (evt) => {
         evt.preventDefault();
         this.groupMenu(evt, g, det, setAll, file);
       });
 
       const list = det.createDiv({ cls: "pi-list" });
-      for (const n of g.notes) this.renderNote(list, n, file);
-      if (!g.notes.length) {
+      for (const n of g.notes) this.renderNote(list, n, file, g);
+      for (const n of dimmed) this.renderNote(list, n, file, g, why.get(n));
+      if (!g.notes.length && !dimmed.length) {
         const none = list.createDiv({ cls: "pi-none" });
         // The note being read is already the note on this passage: nothing to start.
         if ((this.plugin.index.files.get(file.path)?.main || []).some((m) => covers(m, g.ref))) none.appendText("No other notes yet.");
@@ -1853,8 +1919,9 @@ ${was}` : `Section: ${b.s.title}`);
 
   // One result row: name, tags, the line where the reference sits. file: the note being read
   // (may be null in the passage view).
-  renderNote(list, n, file) {
-    const item = list.createDiv({ cls: "pi-item" + (n.about ? " is-about" : "") });
+  // g: the passage group (gives the row its × button); dim: why it's dimmed ("here" / "muted").
+  renderNote(list, n, file, g, dim) {
+    const item = list.createDiv({ cls: "pi-item" + (n.about ? " is-about" : "") + (dim ? " is-dimmed" : "") });
     const top = item.createDiv({ cls: "pi-item-top" });
     top.createSpan({ cls: "pi-name", text: n.path.split("/").pop().replace(/\.md$/, "") });
     const meta = top.createSpan({ cls: "pi-meta" });
@@ -1866,8 +1933,33 @@ ${was}` : `Section: ${b.s.title}`);
     meta.createSpan({ cls: `pi-tag pi-${n.match}`, text: n.matchLabel, attr: n.matchTip ? { "aria-label": n.matchTip } : {} });
     if (n.otherGroups) meta.createSpan({ cls: "pi-tag pi-multi", text: `+${n.otherGroups}`, attr: { "aria-label": `Also under ${n.otherGroups} other passage(s) in this note` } });
     meta.createSpan({ cls: "pi-folder", text: n.path.includes("/") ? n.path.split("/")[0] : "/" });
+    const extra = g && file && n.path !== file.path ? (menu) => this.dimMenuItems(menu, n, file, g, dim) : null;
+    if (extra) {
+      const x = meta.createSpan({ cls: "clickable-icon pi-dim-btn", attr: { "aria-label": dim === "muted"
+        ? "Muted everywhere (pi-mute in its properties). Click to unmute." : dim ? `Dimmed under ${g.label} in this note. Click to undim.` : "Dim…" } });
+      setIcon(x, dim ? "eye" : "x");
+      x.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        if (dim === "muted") this.plugin.setMuted(n.path, false);
+        else if (dim) this.plugin.setDim(file, n.path, g.ref, false);
+        else { const menu = new Menu(); extra(menu); menu.showAtMouseEvent(evt); }
+      });
+    }
     this.previewLine(item, n);
-    this.wireItem(item, n, file);
+    this.wireItem(item, n, file, extra);
+  }
+
+  // Dim / mute choices for a result row (the × button and the right-click menu).
+  dimMenuItems(menu, n, file, g, dim) {
+    const name = n.path.split("/").pop().replace(/\.md$/, "");
+    if (dim === "here") menu.addItem((i) => i.setTitle(`Undim (under ${g.label})`).setIcon("eye")
+      .onClick(() => this.plugin.setDim(file, n.path, g.ref, false)));
+    else if (!dim) menu.addItem((i) => i.setTitle(`Dim here (under ${g.label}, in this note)`).setIcon("eye-off")
+      .onClick(() => this.plugin.setDim(file, n.path, g.ref, true)));
+    if (this.plugin.isMuted(n.path)) menu.addItem((i) => i.setTitle(`Unmute ${name}`).setIcon("volume-2")
+      .onClick(() => this.plugin.setMuted(n.path, false)));
+    else menu.addItem((i) => i.setTitle(`Mute ${name} everywhere`).setIcon("volume-x")
+      .onClick(() => this.plugin.setMuted(n.path, true)));
   }
 
   // Back / Forward arrows at the start of the title row (across tabs; see historyGo).
@@ -2072,11 +2164,11 @@ ${was}` : `Section: ${b.s.title}`);
   }
 
   // Click opens at the line; right-click menu; hover preview scrolled to the line.
-  wireItem(item, n, file) {
+  wireItem(item, n, file, extra) {
     item.addEventListener("click", () => this.plugin.openResult(n.path, n.line, n.col, n.refText));
     item.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      this.itemMenu(evt, n, file);
+      this.itemMenu(evt, n, file, extra);
     });
     item.addEventListener("mouseover", (event) => {
       this.app.workspace.trigger("hover-link", {
