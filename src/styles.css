@@ -415,3 +415,26 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-star-node.is-aside circle { opacity: 0.35; }
 .passage-index .pi-star-node.is-aside .pi-star-text { fill: var(--text-faint); }
 .passage-index .pi-star-acts { display: inline-flex; gap: 10px; white-space: nowrap; }
+
+/* Header: the main passage as a big title, the note's name under it, its text on a click. */
+.passage-index .pi-ref-title { font-size: var(--font-ui-large); font-weight: var(--font-bold); line-height: 1.25; }
+.passage-index .pi-ref-title-ref { cursor: pointer; }
+.passage-index .pi-ref-title-ref:hover { color: var(--text-accent); }
+.passage-index .pi-note-name { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.passage-index .pi-verse-inline { margin: var(--size-4-2) 0; padding: var(--size-4-2) var(--size-4-3); background: var(--background-secondary); border-radius: var(--radius-s); font-size: var(--font-ui-small); line-height: 1.55; }
+.passage-index .pi-verse-inline .pi-verse-num { color: var(--text-faint); }
+.passage-index .pi-faint { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+/* This note cites: one chip per chapter; a chip narrows the passage groups to it. */
+.passage-index .pi-cites { margin: var(--size-4-2) 0 var(--size-4-3); }
+.passage-index .pi-cites-head { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-bottom: 4px; }
+.passage-index .pi-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.passage-index .pi-chip { font-size: var(--font-ui-smaller); padding: 1px 7px; border-radius: 10px; border: 1px solid var(--background-modifier-border); cursor: pointer; color: var(--text-muted); }
+.passage-index .pi-chip:hover { color: var(--text-normal); border-color: var(--interactive-accent); }
+.passage-index .pi-chip.is-active { background: var(--interactive-accent); color: var(--text-on-accent); border-color: var(--interactive-accent); }
+.passage-index .pi-cite-filter { font-size: var(--font-ui-smaller); color: var(--text-muted); margin: var(--size-4-2) 0; }
+
+/* The Related block's heading (###### Related) in small caps, in notes (not the pane). */
+.cm-line.pi-related-head, .cm-line.pi-related-head .cm-header, h5.pi-related-head, h6.pi-related-head {
+  font-variant-caps: all-small-caps; letter-spacing: 0.06em; color: var(--text-muted); font-weight: var(--font-semibold);
+}

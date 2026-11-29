@@ -2,6 +2,7 @@
 // No Obsidian dependencies, so it can be tested with plain Node.
 
 import { format } from "./reader.js";
+import { relatedBlocks } from "./related.js";
 
 const blank = (s) => s.replace(/[^\n]/g, " ");
 const lo = (r) => r.c1 * 1000 + (r.v1 ?? 0);
@@ -237,8 +238,16 @@ class PassageIndex {
     // Links in frontmatter (e.g. project: "[[Mark 13v1-37 — …]]") are relationships, not
     // citations, so blank them out (keeping offsets and line numbers intact).
     const fm = text.match(/^---\r?\n[\s\S]*?\r?\n---/);
-    const scan = this.mask(fm ? fm[0].replace(/\[\[[^\]]*\]\]/g, (s) => " ".repeat(s.length)) + text.slice(fm[0].length) : text);
-    const ignored = (ignore == null ? [] : (Array.isArray(ignore) ? ignore : [ignore]))
+    let scan = this.mask(fm ? fm[0].replace(/\[\[[^\]]*\]\]/g, (s) => " ".repeat(s.length)) + text.slice(fm[0].length) : text);
+    // The Related block ("###### Related" + links) holds relationships, not citations (as with
+    // frontmatter links), so its lines aren't read.
+    const blocks = relatedBlocks(lines);
+    if (blocks.length) {
+      const sl = scan.split("\n");
+      for (const b of blocks) for (let i = b.start; i <= b.end && i < sl.length; i++) sl[i] = blank(sl[i]);
+      scan = sl.join("\n");
+    }
+    const ignored =(ignore == null ? [] : (Array.isArray(ignore) ? ignore : [ignore]))
       .flatMap((o) => (o == null ? [] : this.reader.parse(String(o))))
       .map((r) => ({ book: r.book, bookName: r.bookName, c1: r.c1, v1: r.v1, c2: r.c2, v2: r.v2 }));
     const isIgnored = (r) => ignored.some((i) => i.book === r.book && lo(i) <= lo(r) && hi(r) <= hi(i));

@@ -8,6 +8,7 @@ import { passageText, trimBible, sectionOf, translationInfo, downloadUrl, TRANSL
 import { BOOKS } from "./books.js";
 import { coverage, alsoCited, verseStar, marks, level } from "./coverage.js";
 import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
+import { addRelatedLink, RELATED_HEAD } from "./related.js";
 
 // Verse numbers in Bible chapter notes, Live Preview. The notes keep "###### 3" lines (so
 // [[Genesis 1#3]] links work); in a note whose frontmatter has `bible-chapter`, PI hides each
@@ -49,7 +50,28 @@ function verseNumberExtension(plugin) {
     update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some((t) => t.reconfigured)) this.decorations = build(u.view); }
   }, { decorations: (v) => v.decorations });
 }
-const BOOK_NAME = Object.fromEntries(BOOKS.map((b) => [b[0], b[1]]));
+// The Related block's heading ("###### Related", H5 or H6) gets class pi-related-head, so
+// styles.css can show it in small caps without restyling every H6.
+const relatedHeadLine = Decoration.line({ class: "pi-related-head" });
+function relatedHeadExtension() {
+  const build = (view) => {
+    const ranges = [];
+    const doc = view.state.doc;
+    for (const { from, to } of view.visibleRanges) {
+      for (let pos = from; pos <= to;) {
+        const line = doc.lineAt(pos);
+        if (RELATED_HEAD.test(line.text.trim())) ranges.push(relatedHeadLine.range(line.from));
+        pos = line.to + 1;
+      }
+    }
+    return Decoration.set(ranges, true);
+  };
+  return ViewPlugin.fromClass(class {
+    constructor(view) { this.decorations = build(view); }
+    update(u) { if (u.docChanged || u.viewportChanged) this.decorations = build(u.view); }
+  }, { decorations: (v) => v.decorations });
+}
+const BOOK_NAME =Object.fromEntries(BOOKS.map((b) => [b[0], b[1]]));
 const VALID_ID = /^[A-Za-z0-9_-]+$/; // translation ids become file names
 // Today in the user's own time zone (toISOString would give the UTC date, a day ahead in the evening).
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -179,6 +201,10 @@ class PassageIndexPlugin extends Plugin {
     this.registerView(VIEW_TYPE, (leaf) => new PassagePane(leaf, this));
     this.registerView(STAR_VIEW, (leaf) => new StarView(leaf, this));
     this.registerEditorExtension(flashField);
+    this.registerEditorExtension(relatedHeadExtension());
+    this.registerMarkdownPostProcessor((el) => {
+      for (const h of el.querySelectorAll("h5, h6")) if (/^related:?$/i.test(h.textContent.trim())) h.addClass("pi-related-head");
+    });
     // Kept in an array so a settings change can swap it and refresh open editors.
     this.verseExt = [verseNumberExtension(this)];
     this.registerEditorExtension(this.verseExt);
@@ -1601,24 +1627,26 @@ class PassagePane extends ItemView {
 
     const head = el.createDiv({ cls: "pi-head" });
     const titleRow = head.createDiv({ cls: "pi-title-row" });
-    titleRow.createDiv({ cls: "pi-title", text: file.basename });
     const main = this.plugin.index.mainLabels(file.path);
+    if (file.path !== this.verseFor) { this.verseOpen = false; this.verseFor = file.path; this.citeFilter = null; }
     // A note in an excluded folder isn't read at all, so "no references" would mislead.
     const excludedBy = this.plugin.excludedBy(file.path);
+    if (excludedBy || !main.length) titleRow.createDiv({ cls: "pi-title", text: file.basename });
     if (excludedBy) head.createDiv({ cls: "pi-sub", text: `In an excluded folder (${excludedBy})` });
     else if (main.length) {
-      // Each main passage shows its text like a passage heading: Ctrl+hover, or a click.
-      const sub = head.createDiv({ cls: "pi-sub", text: "Main passage: " });
+      // The main passage is the title (big and bold), the note's name small under it. Click the
+      // passage to read it in the pane; Ctrl+hover still shows the pop-up.
       const refs = this.plugin.index.files.get(file.path)?.main || [];
+      const title = titleRow.createDiv({ cls: "pi-title pi-ref-title" });
       main.forEach((m, i) => {
-        if (i) sub.appendText("; ");
+        if (i) title.appendText("; ");
         const ref = refs.find((r) => format(r) === m);
-        if (!ref || !this.plugin.settings.versePopup) { sub.appendText(m); return; }
-        const g = { label: m, ref };
-        const span = sub.createSpan({ cls: "pi-main-ref", text: m, attr: { "aria-label": "Click (or Ctrl+hover) to read the passage" } });
-        this.wireVerse(span, g);
-        span.addEventListener("click", () => { if (this.versePop?.label === span) this.hideVerse(); else this.showVerse(span, g, undefined, true); });
+        const span = title.createSpan({ cls: "pi-ref-title-ref", text: m, attr: { "aria-label": this.verseOpen ? "Hide the text" : "Show the text" } });
+        if (ref && this.plugin.settings.versePopup) this.wireVerse(span, { label: m, ref });
+        span.addEventListener("click", () => { this.verseOpen = !this.verseOpen; this.render(); });
       });
+      head.createDiv({ cls: "pi-sub pi-note-name", text: file.basename });
+      if (this.verseOpen) for (const r of refs) this.renderVerseInline(head, r);
     }
     else if (this.plugin.isTopic(file.path) || this.plugin.isHub(file.path)) head.createDiv({ cls: "pi-sub", text: this.plugin.isTopic(file.path) ? "Topic note" : "Index note" });
     else {
@@ -1672,9 +1700,13 @@ class PassagePane extends ItemView {
     const rabbit = this.plugin.rabbitPath();
     if (file.path !== rabbit) for (const g of groups) g.notes = g.notes.filter((n) => n.path !== rabbit);
 
+    this.renderCites(el, file);
     this.renderRabbitTrails(el, file);
     this.renderIntertexts(el, file);
     this.renderTopics(el, file, isHidden, groups);
+    // A chip in "This note cites" narrows the passage groups to that chapter (and opens them).
+    const cf = this.citeFilter;
+    const shownGroups = cf ? groups.filter((g) => g.ref.book === cf.book && g.ref.c1 <= cf.c && cf.c <= g.ref.c2) : groups;
 
     if (!groups.length) { el.createDiv({ cls: "pi-empty", text: "No scripture references in this note." }); return; }
 
@@ -1708,7 +1740,7 @@ class PassagePane extends ItemView {
       if (hidden) g.notes = g.notes.filter((n) => !isHidden(n));
       const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length ? "" : " is-empty") });
       dets.push(det);
-      det.open = remembered[g.key] ?? g.open;
+      det.open = this.citeFilter ? true : (remembered[g.key] ?? g.open);
       remember(det, g.key);
       const sum = det.createEl("summary");
       setIcon(sum.createSpan({ cls: "pi-chevron" }), "chevron-right");
@@ -1758,7 +1790,13 @@ class PassagePane extends ItemView {
     const secId = this.plugin.settings.sectionsFrom;
     const secBible = secId ? this.plugin.sectionsCache(secId) : null;
     if (secId && secBible === undefined) this.plugin.loadSections(secId).then(() => this.render());
-    if (!secBible) { for (const g of groups) renderGroup(el, g); }
+    if (cf) {
+      const bar = el.createDiv({ cls: "pi-cite-filter" });
+      bar.appendText(`Showing ${plural(shownGroups.length, "passage")} in ${BOOK_NAME[cf.book] || ""} ${cf.c} · `);
+      const all = bar.createEl("a", { text: "show all", href: "#" });
+      all.addEventListener("click", (evt) => { evt.preventDefault(); this.citeFilter = null; this.render(); });
+    }
+    if (!secBible || cf) { for (const g of shownGroups) renderGroup(el, g); }
     else {
       const buckets = [];
       const byKey = new Map();
@@ -1804,6 +1842,59 @@ ${was}` : `Section: ${b.s.title}`);
       }
     }
     if (this.plugin.lastBuild) el.createDiv({ cls: "pi-foot", text: `Index: ${this.plugin.lastBuild}` });
+  }
+
+  // The main passage's text, in the pane under the title (the pop-up's translation).
+  async renderVerseInline(head, ref) {
+    const box = head.createDiv({ cls: "pi-verse-inline" });
+    const id = this.plugin.settings.bibleTranslation;
+    const bible = VALID_ID.test(id || "") ? await this.plugin.loadBible(id) : null;
+    if (!bible) { box.setText("Download a translation (Settings → Passage Index → Translations) to read it here."); return; }
+    const t = passageText(bible, ref, { chapterVerses: 6, maxVerses: 20 });
+    if (!t.ok) { box.setText(t.note); return; }
+    const text = box.createDiv();
+    for (const x of t.verses) {
+      text.createEl("sup", { cls: "pi-verse-num", text: String(x.v) });
+      text.appendText(" " + (x.text ?? "").replace(/\t/g, "").replace(/\n/g, " ") + " ");
+    }
+    if (t.more) box.createDiv({ cls: "pi-faint", text: `… ${t.more} more` });
+    box.createDiv({ cls: "pi-faint", text: bible.short || bible.id });
+  }
+
+  // This note cites: one chip per chapter the note cites, in Bible order. Click a chip to show
+  // only that chapter's passage groups; click it again (or "show all") for all of them.
+  renderCites(el, file) {
+    const e = this.plugin.index.files.get(file.path);
+    if (!e) return;
+    const wide = this.plugin.settings.broadChapters || 2;
+    const chapters = new Map();
+    for (const r of e.refs) {
+      if (r.c2 - r.c1 + 1 > wide) continue;
+      for (let c = r.c1; c <= r.c2; c++) {
+        const k = `${r.book}:${c}`;
+        if (!chapters.has(k)) chapters.set(k, { book: r.book, c, n: 0 });
+        chapters.get(k).n++;
+      }
+    }
+    if (chapters.size < 2) return;
+    const wrap = el.createDiv({ cls: "pi-cites" });
+    wrap.createDiv({ cls: "pi-cites-head", text: `This note cites · ${plural(chapters.size, "chapter")}` });
+    const chips = wrap.createDiv({ cls: "pi-chips" });
+    const cf = this.citeFilter;
+    for (const ch of [...chapters.values()].sort((a, b) => (a.book - b.book) || (a.c - b.c))) {
+      const on = cf && cf.book === ch.book && cf.c === ch.c;
+      const chip = chips.createSpan({ cls: "pi-chip" + (on ? " is-active" : ""), text: `${mapAbbr(ch.book)} ${ch.c}`,
+        attr: { "aria-label": `${BOOK_NAME[ch.book] || ""} ${ch.c}: cited ${plural(ch.n, "time")}. Click to show only its passages.` } });
+      chip.addEventListener("click", () => { this.citeFilter = on ? null : { book: ch.book, c: ch.c }; this.render(); });
+    }
+  }
+
+  // Adds a link to `target` under "###### Related" at the top of `file` (made if missing).
+  async addToRelated(target, file) {
+    const link = this.app.fileManager.generateMarkdownLink(target, file.path);
+    let added = false;
+    await this.app.vault.process(file, (t) => { const res = addRelatedLink(t, link); added = res.added; return res.text; });
+    new Notice(added ? `Added ${target.basename} to Related` : `${target.basename} is already under Related`);
   }
 
   // One result row: name, tags, the line where the reference sits. file: the note being read
@@ -2584,6 +2675,8 @@ ${was}` : `Section: ${b.s.title}`);
     if (file && f.path !== file.path) {
       menu.addItem((i) => i.setTitle("Insert link at cursor").setIcon("link-2")
         .onClick(() => this.insertLink(f, file)));
+      menu.addItem((i) => i.setTitle("Add to Related").setIcon("list-plus")
+        .onClick(() => this.addToRelated(f, file)));
     }
     menu.addItem((i) => i.setTitle("Copy link").setIcon("link")
       .onClick(() => this.copy(this.app.fileManager.generateMarkdownLink(f, file?.path || ""), "Link copied")));
