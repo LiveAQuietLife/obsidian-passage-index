@@ -438,3 +438,10 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .cm-line.pi-related-head, .cm-line.pi-related-head .cm-header, h5.pi-related-head, h6.pi-related-head {
   font-variant-caps: all-small-caps; letter-spacing: 0.06em; color: var(--text-muted); font-weight: var(--font-semibold);
 }
+
+/* Back / Forward arrows at the start of the title row */
+.passage-index .pi-nav { display: inline-flex; gap: 0; flex-shrink: 0; align-self: flex-start; }
+.passage-index .pi-nav-btn { padding: 2px; }
+.passage-index .pi-nav-btn svg { width: 15px; height: 15px; }
+.passage-index .pi-nav-btn.is-disabled { opacity: 0.3; cursor: default; }
+.passage-index .pi-title-row .pi-title { flex: 1 1 auto; min-width: 0; }

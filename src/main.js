@@ -126,9 +126,6 @@ const DEFAULTS = {
   sectionsFrom: "",
   // The pane's last tab: "index" or "map".
   paneTab: "index",
-  // Trail: where notes opened from the pane go while a trail runs. "new" = a new tab each
-  // time (as before trails); "reuse" = one trail tab, reused, so Obsidian's Back works in it.
-  trailTabs: "new",
   // Rabbit trails: passages saved to come back to, one line each in this note. The pane shows
   // them again in notes that touch the passage. The note is made on the first save.
   rabbitTrails: "Rabbit trails.md",
@@ -222,6 +219,8 @@ class PassageIndexPlugin extends Plugin {
       return true;
     } });
     this.addCommand({ id: "rebuild-index", name: "Rebuild index", callback: () => this.buildIndex() });
+    this.addCommand({ id: "back", name: "Back (to the note before, in any tab)", callback: () => this.historyGo(-1) });
+    this.addCommand({ id: "forward", name: "Forward", callback: () => this.historyGo(1) });
     // Coverage map in a note: a live `pi-map` code block naming a book.
     this.mapBlocks = new Set();
     this.registerMarkdownCodeBlockProcessor("pi-map", (source, el, ctx) => ctx.addChild(new MapBlock(el, this, source, ctx.sourcePath)));
@@ -279,17 +278,15 @@ class PassageIndexPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("rename", (f, oldPath) => {
         this.index.remove(oldPath);
         this.queue(f);
-        for (const s of this.trail?.steps || []) if (s.kind === "note" && s.path === oldPath) s.path = f.path;
+        if (this.history) this.history.list = this.history.list.map((p) => (p === oldPath ? f.path : p));
         if (this.rabbitPath() === oldPath) { this.settings.rabbitTrails = f.path; this.saveSettings(); }
       }));
       this.buildIndex();
       this.syncSearchExclusions().catch((e) => console.warn("Passage Index: couldn't update Excluded files:", e));
     });
-    // While a trail runs, every note opened (from the pane, a link, a tab) is a step. Before
-    // the refresh, so the pane draws the new step.
-    this.registerEvent(this.app.workspace.on("file-open", (file) => {
-      if (this.trail && file instanceof TFile && file.extension === "md") this.trailAdd({ kind: "note", path: file.path });
-    }));
+    // Every note opened (from the pane, a link, a tab) goes on the Back/Forward list. Before
+    // the refresh, so the arrows are right when the pane redraws.
+    this.registerEvent(this.app.workspace.on("file-open", (file) => this.historyAdd(file)));
     this.registerEvent(this.app.workspace.on("file-open", () => this.refreshViews()));
     // Verse-number style for wizard chapter notes, as a class on <body> (styles.css), also in
     // pop-out windows.
@@ -543,93 +540,63 @@ class PassageIndexPlugin extends Plugin {
 
   // Open a result in a new tab and jump to the line, without covering the note being read.
   // Then highlight the reference for a few seconds.
-  // Opening a result also starts a trail (from the note being read), or adds to the running one.
   async openResult(path, line, col, refText, where = "tab") {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return;
-    this.trailStart();
-    let leaf;
-    if (where === "split") leaf = this.app.workspace.getLeaf("split", "vertical");
-    else if (this.settings.trailTabs === "reuse" && this.trailLeafOpen()) leaf = this.trailLeaf;
-    else leaf = this.app.workspace.getLeaf("tab");
-    if (where !== "split" && this.settings.trailTabs === "reuse") this.trailLeaf = leaf;
+    const leaf = where === "split" ? this.app.workspace.getLeaf("split", "vertical") : this.app.workspace.getLeaf("tab");
     await leaf.openFile(file, line >= 0 ? { eState: { line } } : {});
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
-    // Remember where in the note, so going back to this step lands on the same line.
-    const step = this.trail?.steps.find((s) => s.kind === "note" && s.path === path);
-    if (step && line >= 0) Object.assign(step, { line, col, refText });
     this.showRef(leaf.view, line, col, refText);
   }
 
-  // ---- Trail ----------------------------------------------------------------------------
-  // The path from the note you started on, through the notes you opened, to where you are.
-  // this.trail = { steps: [{ kind: "note", path, line?, col?, refText? }], at }
-  // `at` is the step being shown. Kept in memory only (gone after a restart).
-  // Opening something new while back at an earlier step drops the steps after it (like a
-  // browser's Back); opening a note that's already a step moves there instead.
-
-  trailStart() {
-    if (this.trail) return;
-    const f = this.app.workspace.getActiveFile();
-    this.trail = { steps: f ? [{ kind: "note", path: f.path }] : [], at: f ? 0 : -1 };
+  // ---- Back / Forward ------------------------------------------------------------------
+  // Obsidian's own Back works inside one tab; notes opened from the pane go to new tabs, so the
+  // pane keeps its own list of the notes you've been in, across tabs. In memory only.
+  // this.history = { list: [path…], at }
+  historyAdd(file) {
+    if (!(file instanceof TFile) || file.extension !== "md") return;
+    const h = (this.history ||= { list: [], at: -1 });
+    if (this.historyMoving) { this.historyMoving = false; return; }
+    if (h.list[h.at] === file.path) return;
+    h.list = h.list.slice(0, h.at + 1);
+    h.list.push(file.path);
+    if (h.list.length > 100) h.list.shift();
+    h.at = h.list.length - 1;
   }
 
-  trailAdd(step) {
-    const t = this.trail;
+  // The note `step` places back (-1) or forward (1), skipping notes that no longer exist.
+  historyTarget(step) {
+    const h = this.history;
+    if (!h) return null;
+    for (let i = h.at + step; i >= 0 && i < h.list.length; i += step) {
+      const f = this.app.vault.getAbstractFileByPath(h.list[i]);
+      if (f instanceof TFile) return { i, file: f };
+    }
+    return null;
+  }
+
+  // Go there: its tab comes to the front if it's still open, otherwise it opens in a new tab.
+  async historyGo(step) {
+    const t = this.historyTarget(step);
     if (!t) return;
-    const j = t.steps.findIndex((s) => s.path === step.path);
-    if (j >= 0) { t.at = j; return; }
-    t.steps = t.steps.slice(0, t.at + 1);
-    t.steps.push(step);
-    t.at = t.steps.length - 1;
-  }
-
-  trailCurrent() {
-    return this.trail ? this.trail.steps[this.trail.at] || null : null;
-  }
-
-  trailEnd() {
-    this.trail = null;
-    this.trailLeaf = null;
-    this.refreshViews();
-  }
-
-  trailLeafOpen() {
-    const l = this.trailLeaf;
-    return !!(l && this.app.workspace.getLeavesOfType("markdown").includes(l));
-  }
-
-  // Go back (or forward) to step j: the note's open tab comes to the front, or the note
-  // opens again at the remembered line.
-  async trailGo(j) {
-    const t = this.trail;
-    const s = t?.steps[j];
-    if (!s) return;
-    t.at = j;
-    const file = this.app.vault.getAbstractFileByPath(s.path);
-    if (!(file instanceof TFile)) { new Notice(`Passage Index: ${s.path} no longer exists.`); this.refreshViews(); return; }
-    const leaf = (this.settings.trailTabs === "reuse" && this.trailLeafOpen() && this.trailLeaf.view.file?.path === s.path ? this.trailLeaf : null)
-      || this.app.workspace.getLeavesOfType("markdown").find((l) => l.view.file?.path === s.path);
+    this.history.at = t.i;
+    this.historyMoving = true;
+    const leaf = this.leafFor(t.file);
     if (leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
-    else await this.openResult(s.path, s.line ?? -1, s.col ?? 0, s.refText);
-    this.refreshViews();
-  }
-
-  // Take step j out of the trail (a detour you don't want kept). The note you're on can't be
-  // removed; steps after j move up, so the trail closes the gap.
-  trailRemove(j) {
-    const t = this.trail;
-    if (!t || j === t.at || !t.steps[j]) return;
-    t.steps.splice(j, 1);
-    if (j < t.at) t.at--;
+    else {
+      const nl = this.app.workspace.getLeaf("tab");
+      await nl.openFile(t.file);
+      this.app.workspace.setActiveLeaf(nl, { focus: true });
+    }
+    // If nothing fired file-open (the same note), don't swallow the next real one.
+    window.setTimeout(() => { this.historyMoving = false; }, 300);
     this.refreshViews();
   }
 
   // "Start a note" on a passage with no note of its own: asks for a name and folder, then
-  // makes a plain note whose body holds the trail that led here (no properties, no
-  // template: add your own). The new note opens and becomes the next step of the trail.
+  // makes a plain note whose body starts with a link to the note you came from (no
+  // properties, no template: add your own). The new note opens.
   startNote(ref, fromFile) {
-    if (fromFile) this.trailStart();
     new StartNoteModal(this.app, this, ref, fromFile).open();
   }
 
@@ -655,7 +622,7 @@ class PassageIndexPlugin extends Plugin {
     const file = await this.app.vault.create(path, body);
     this.lastNoteFolder = dir;
     await this.openResult(file.path, -1);
-    // Cursor at the end, under the trail, ready for a template or writing.
+    // Cursor at the end, under the link, ready for a template or writing.
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (view?.file === file && view.editor) {
       const last = view.editor.lastLine();
@@ -777,19 +744,6 @@ class PassageIndexPlugin extends Plugin {
       if (f) out.set(line, f);
     }
     return out;
-  }
-
-  trailLabel(s) {
-    return s.path.split("/").pop().replace(/\.md$/, "");
-  }
-
-  // The trail as one line of links: [[A]] → [[B]] → [[C]]. upTo: the last step to include
-  // (default: all). Links are written for a note at sourcePath.
-  trailText(sourcePath = "", upTo = Infinity) {
-    return (this.trail?.steps || []).slice(0, upTo + 1).map((s) => {
-      const f = this.app.vault.getAbstractFileByPath(s.path);
-      return f instanceof TFile ? this.app.fileManager.generateMarkdownLink(f, sourcePath) : this.trailLabel(s);
-    }).join(" → ");
   }
 
   // Scroll a note's view to a reference and highlight it for a few seconds.
@@ -1659,7 +1613,7 @@ class PassagePane extends ItemView {
     }
     const ignored = this.plugin.index.ignoredFor(file.path);
     if (ignored.length) head.createDiv({ cls: "pi-sub pi-ignored", text: `Ignoring: ${ignored.join("; ")}` });
-    this.renderTrail(head, file);
+    this.renderNav(titleRow);
 
     // Index | Map | Rabbit trails tabs (the last one used is remembered).
     const tab = ["map", "rabbit", "gaps"].includes(this.plugin.settings.paneTab) ? this.plugin.settings.paneTab : "index";
@@ -1916,78 +1870,17 @@ ${was}` : `Section: ${b.s.title}`);
     this.wireItem(item, n, file);
   }
 
-  // The trail, under the title: Revelation 1v7-8 › Rider on the Clouds Motif › Psalms 68:4.
-  // Click a step to go to it (Ctrl-hover previews it). Long trails fold in the middle (… lists the hidden steps).
-  // Tools: back to the start, copy the trail as links, end the trail.
-  renderTrail(head, file) {
-    const t = this.plugin.trail;
-    if (!t || !t.steps.length) return;
-    const bar = head.createDiv({ cls: "pi-trail" });
-    const icon = bar.createSpan({ cls: "pi-trail-icon clickable", attr: { "aria-label": this.trailListOpen
-      ? "Hide the list" : "Trail: the notes you've opened from here. Click for the list, to remove any." } });
-    setIcon(icon, "footprints");
-    icon.addEventListener("click", () => { this.trailListOpen = !this.trailListOpen; this.render(); });
-    const crumbs = bar.createDiv({ cls: "pi-trail-steps" });
-    const n = t.steps.length;
-    // Up to 5 steps show; beyond that: the first, …, and the last three.
-    const shown = n <= 5 ? t.steps.map((_, j) => j) : [0, -1, n - 3, n - 2, n - 1];
-    shown.forEach((j, k) => {
-      if (k) crumbs.createSpan({ cls: "pi-crumb-sep", text: "›" });
-      if (j === -1) {
-        const hidden = t.steps.map((s, i) => ({ s, i })).slice(1, n - 3);
-        const more = crumbs.createSpan({ cls: "pi-crumb", text: "…", attr: { "aria-label": `${hidden.length} more steps` } });
-        more.addEventListener("click", (evt) => {
-          const menu = new Menu();
-          for (const { s, i } of hidden) menu.addItem((m) => m.setTitle(this.plugin.trailLabel(s)).setIcon("file-text")
-            .onClick(() => this.plugin.trailGo(i)));
-          menu.showAtMouseEvent(evt);
-        });
-        return;
-      }
-      const s = t.steps[j];
-      const label = this.plugin.trailLabel(s);
-      const c = crumbs.createSpan({ cls: "pi-crumb" + (j === t.at ? " is-current" : ""), text: label });
-      // Acts on mouse-down, not click: a redraw between press and release (the pane redraws
-      // after edits) would otherwise lose the click. The current step brings its tab to the front too.
-      c.addEventListener("mousedown", (evt) => {
-        if (evt.button !== 0) return;
-        evt.preventDefault();
-        this.plugin.trailGo(j);
-      });
-      // Preview only with Ctrl (Cmd) held: crumbs sit close together, and a preview opened by
-      // passing over one covered the next, so a click landed in the preview, not on the crumb.
-      c.addEventListener("mouseover", (event) => {
-        if (!(event.ctrlKey || event.metaKey)) return;
-        this.app.workspace.trigger("hover-link", {
-          event, source: VIEW_TYPE, hoverParent: this, targetEl: c, linktext: s.path, sourcePath: file?.path || "" });
-      });
-    });
-    const tools = bar.createDiv({ cls: "pi-trail-tools" });
-    const tool = (icon, label, fn) => {
-      const b = tools.createDiv({ cls: "clickable-icon", attr: { "aria-label": label } });
+  // Back / Forward arrows at the start of the title row (across tabs; see historyGo).
+  renderNav(titleRow) {
+    const nav = createDiv({ cls: "pi-nav" });
+    for (const [step, icon, word] of [[-1, "arrow-left", "Back"], [1, "arrow-right", "Forward"]]) {
+      const t = this.plugin.historyTarget(step);
+      const b = nav.createSpan({ cls: "clickable-icon pi-nav-btn" + (t ? "" : " is-disabled"),
+        attr: { "aria-label": t ? `${word} to ${t.file.basename}` : `Nothing to go ${word.toLowerCase()} to` } });
       setIcon(b, icon);
-      b.addEventListener("click", fn);
-    };
-    if (t.at !== 0) tool("undo-2", `Back to the start (${this.plugin.trailLabel(t.steps[0])})`, () => this.plugin.trailGo(0));
-    tool("copy", "Copy the trail as links", () => this.copy(this.plugin.trailText(file?.path || ""), "Trail copied"));
-    tool("x", "End the trail", () => this.plugin.trailEnd());
-    if (this.trailListOpen) this.renderTrailList(head, t);
-  }
-
-  // The trail's notes, one per line: click a name to go there, × to take it out of the trail.
-  // The note you're on is marked and can't be removed.
-  renderTrailList(head, t) {
-    const list = head.createDiv({ cls: "pi-trail-list" });
-    t.steps.forEach((s, j) => {
-      const row = list.createDiv({ cls: "pi-trail-row" + (j === t.at ? " is-current" : "") });
-      row.createSpan({ cls: "pi-trail-num", text: `${j + 1}` });
-      const name = row.createSpan({ cls: "pi-trail-name", text: this.plugin.trailLabel(s) });
-      name.addEventListener("click", () => this.plugin.trailGo(j));
-      if (j === t.at) { row.createSpan({ cls: "pi-trail-here", text: "you're here" }); return; }
-      const x = row.createSpan({ cls: "clickable-icon pi-trail-remove", attr: { "aria-label": "Remove from the trail" } });
-      setIcon(x, "x");
-      x.addEventListener("click", () => this.plugin.trailRemove(j));
-    });
+      if (t) b.addEventListener("click", () => this.plugin.historyGo(step));
+    }
+    titleRow.prepend(nav);
   }
 
   // Verse pop-up: Ctrl (Cmd on a Mac) + hover a passage label shows its text beside the
@@ -3042,7 +2935,7 @@ class MainPassageModal extends Modal {
 }
 
 // "Start a note on Psalms 68:4": name and folder (both editable), what the note will hold
-// (the trail as links), and Create. Nothing is written until Create.
+// (a link to the note you came from), and Create. Nothing is written until Create.
 class StartNoteModal extends Modal {
   constructor(app, plugin, ref, fromFile) {
     super(app);
@@ -3059,12 +2952,11 @@ class StartNoteModal extends Modal {
     return normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
   }
 
-  // The trail up to where you are, then the new passage: [[A]] → [[B]] → Psalms 68:4.
+  // A link back to the note you came from.
   body(path) {
-    const t = this.plugin.trail;
-    let trail = t ? this.plugin.trailText(path, t.at) : "";
-    if (!trail && this.fromFile) trail = this.app.fileManager.generateMarkdownLink(this.fromFile, path);
-    return `Trail: ${trail ? `${trail} → ` : ""}${format(this.ref)}\n\n`;
+    return this.fromFile ? `From: ${this.app.fileManager.generateMarkdownLink(this.fromFile, path)}
+
+` : "";
   }
 
   onOpen() {
@@ -3488,14 +3380,6 @@ class PassageIndexSettings extends PluginSettingTab {
         .addToggle((t) => t.setValue(s.hideChapter)
           .onChange(async (v) => { s.hideChapter = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
     }
-    new Setting(el)
-      .setName("Trail: open notes in")
-      .setDesc("While a trail runs (it starts when you open a note from the pane), where notes open. A new tab each time keeps every step side by side. One trail tab reuses a single tab, so there are fewer tabs and Obsidian's Back and Forward work in it; the note you started from stays in its own tab.")
-      .addDropdown((d) => d
-        .addOption("new", "A new tab for each note")
-        .addOption("reuse", "One trail tab, reused")
-        .setValue(this.plugin.settings.trailTabs || "new")
-        .onChange(async (v) => { this.plugin.settings.trailTabs = v; await this.plugin.saveSettings(); }));
     new Setting(el)
       .setName("Rabbit trails note")
       .setDesc("Right-click a passage in the pane and choose \"Save as a rabbit trail…\" to note it for later. Each one is a line in this note (made on the first save): the passage, why, and the note you were in. The pane shows the line again in notes that touch that passage, and the Rabbit trails tab lists them all. Delete the line when you're done with it. This note is read even if it's in an excluded folder.")
