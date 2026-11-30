@@ -12,7 +12,7 @@ The clouds come from Daniel 7:13; the piercing and the mourning from Zechariah 1
 
 ## Setup: Open the demo vault
 
-1. Download the demo vault and extract it. In Obsidian desktop, choose **Open folder as vault** and select the extracted `demo-vault` folder.
+1. [Download the demo vault](https://github.com/LiveAQuietLife/obsidian-passage-index/releases/latest/download/passage-index-demo-vault.zip) and extract it. It comes with the current version of Passage Index and the BSB. In Obsidian desktop, choose **Open folder as vault** and select the extracted `demo-vault` folder.
 2. When Obsidian asks whether you trust the vault's author, choose **Trust author and enable plugins** if you trust the source. If the pane command is missing, open **Settings → Community plugins** and check that Passage Index is enabled.
 3. Open `Start here`. Press **Ctrl + P** (**Cmd + P** on a Mac), run **Passage Index: Open pane**, and select the **Index** tab.
 4. **Previews need Ctrl.** Hold **Ctrl** (**Cmd** on a Mac) and point at a result in the pane to preview that note. A plain point shows what a tag means instead. If you'd rather preview without the key, open **Settings → Page preview** (under *Core plugins*) and turn off **Passage Index**. (Passage Index's own settings, **Pane → Hover previews**, has a button that opens the same page.)

@@ -4,7 +4,7 @@ A side pane that follows your reading. Open a note, and Passage Index shows ever
 
 Desktop only.
 
-**New to it? Try the [hands-on tutorial](https://passage-index-tutorial.marvelousmarmot4.chatgpt.site):** follow Revelation 1:7 through a small demo vault, in your browser or in Obsidian.
+**New to it? Try the [hands-on tutorial](docs/tutorial.md):** follow Revelation 1:7 through a small [demo vault](https://github.com/LiveAQuietLife/obsidian-passage-index/releases/latest/download/passage-index-demo-vault.zip) in Obsidian.
 
 ![A note on Revelation 1:7–8 with the Passage Index pane beside it](images/main-view.jpg)
 
