@@ -28,9 +28,12 @@ The clouds come from Daniel 7:13; the piercing and the mourning from Zechariah 1
 Open `Passages/Revelation 1v7-8`. Passage Index reads the filename as **Revelation 1:7–8**, the note's *main passage*, and below it makes one group for each passage the note cites.
 
 1. Expand **Daniel 7:13**. `Daniel 7v13-14` comes first, marked **about**: its main passage includes the verse, so it's the note *on* Daniel 7:13. Below it are notes that only cite the verse, tagged **same verse**, among them `Matthew 24v29-31` and `Mark 14v61-62`. (*Same verse* describes the reference, not the wording: the note cites Daniel 7:13, it doesn't necessarily quote it. Point at a tag to read it as a sentence.)
-2. Open `Daniel 7v13-14`. The pane now follows the Daniel note. Use the **trail** above the tabs to step back to `Revelation 1v7-8`.
+2. Open `Daniel 7v13-14`. The pane now follows the Daniel note. Click the **←** arrow at the top of the pane to go back to `Revelation 1v7-8` (**→** goes forward again). The arrows remember the notes you've been in, across tabs.
 3. Expand **Zechariah 12:10** and open `Zechariah 12v10`. From there, expand **John 19:37** and open `John 19v31-37`.
-4. To read a passage without leaving the pane, hold **Ctrl** (**Cmd** on a Mac) and point at its heading. To read the note's own passage, click it at the top of the pane. The demo has the BSB loaded.
+4. To read a passage without leaving the pane, hold **Ctrl** (**Cmd** on a Mac) and point at its heading. The note's own passage is the pane's title: click it to show its text in the pane, and click again to hide it. The demo has the BSB loaded.
+5. Back in `Revelation 1v7-8`, look at **This note cites**, near the top of the pane: one chip for each chapter the note cites. Click **Zech 12** to show only the groups in that chapter, and **show all** to see every group again.
+6. `Revelation - Index` turns up under Daniel 7:13 and Zechariah 12:10, because an index note cites nearly everything. Point at its row and click the **×**. **Dim here** fades it under that passage, in this note only. **Mute Revelation - Index everywhere** fades it in every pane. A faded row goes to the end of its group and isn't counted. Click the eye on the row to bring it back.
+7. To keep a note you'll want again, right-click it and choose **Add to Related**. The link goes into a short **Related** list at the top of the note you're reading. Passage Index doesn't read references in that list, so it won't change the groups.
 
 **What it shows about the text.** Look at who turns up under Daniel 7:13: Matthew, Mark and Revelation. The Son of Man coming with the clouds isn't a one-off image; three New Testament writers reach for it. And under Zechariah 12:10, John's Gospel and Revelation both use the same verse, one looking back at the cross, the other ahead to Christ's coming. The groups have already shown you the shape of the study.
 
@@ -111,8 +114,11 @@ For a question about *how* two passages relate, use an `#intertext` task instead
 |---|---|---|
 | See every note citing the passages in this note | Passage groups | **Index** tab |
 | Know which note is *about* a verse | The **about** tag | Index tab, in a group |
-| Read a verse | Ctrl/Cmd + point at a passage heading; click the main passage at the top | Pane |
-| Get back to where you started | The trail | Above the tabs |
+| Read a verse | Ctrl/Cmd + point at a passage heading; click the note's passage (the pane's title) | Pane |
+| Get back to where you were | **←** / **→**, or **Back** / **Forward** in the command palette | Top of the pane |
+| Show only one chapter's groups | A chip under **This note cites** | Index tab |
+| Fade a result you don't need | **×** on the row: **Dim here** or **Mute … everywhere** | Index tab, in a group |
+| Keep a link to a note | **Add to Related** | Right-click a result |
 | See what your notes cite alongside a verse | **Connections** | **Map** tab, pick a verse; or **Open connections** |
 | Record that one passage uses another | **Add intertext…**, or click a passage under *Cited here* | **Intertexts** section, or right-click a reference |
 | Keep a passage for later | **Save as a rabbit trail…** | Right-click a passage; **Rabbit trails** tab |

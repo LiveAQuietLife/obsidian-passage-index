@@ -17,6 +17,7 @@ Passage Index reads scripture references in every note and treats variants as th
 - **Chains:** `Dan 9:27; 11:31; 12:11` gives three Daniel references. So do `Rom 8:28, 30` and `Isa 41:4, 44:6 and 48:12`.
 - **References in parentheses:** `Zech 14 (cf. 14:4; also 14:21)`.
 - **Filenames:** `Isaiah 56v7.md` or `The Son of Man (Matt 24.30).md`. The passage in a note's filename is its **main passage**. A `passage:` property in frontmatter overrides it (another property name can be set in settings). A note without one shows **Set main passage…** at the top of the pane.
+- **Septuagint Psalms:** a Psalm reference marked LXX is converted to English numbering (`Ps 88:38 LXX` is read as Psalm 89:37).
 - **Beyond the Bible:** 1–2 Enoch, Jubilees, the Testaments of the Twelve Patriarchs, the Testament of Job, 1QS, 1QM, CD, the Apocrypha and 4 Ezra (chapter:verse forms).
 
 Links count by their display text. A link without display text counts only if the linked note's name starts with a passage (`[[Mark 1v15]]`).
@@ -25,26 +26,47 @@ Links count by their display text. A link without display text counts only if th
 
 Open it from the ribbon icon or the command **Passage Index: Open pane**. It updates whenever you open a note, and re-reads a note shortly after you stop typing.
 
-The top of the pane names the note and its main passage. **Click the main passage** to read it (see *Verse pop-up*).
+The note's main passage is the pane's title, with the note's name below it. **Click the passage** to show its text in the pane; click again to hide it.
 
-The pane has four tabs: **Index**, **Map**, **Rabbit trails** and **Gaps**. The Index tab starts with **Rabbit trails**, **Intertexts** and **Topics** (each only when it has something to show), then the passage groups. Above the tabs, the **trail** shows the notes you've opened along the way.
+The **←** and **→** arrows at the start of the title go back and forward through the notes you've been in (see *Back and Forward*).
+
+The pane has four tabs: **Index**, **Map**, **Rabbit trails** and **Gaps**. The Index tab starts with **This note cites**, then **Rabbit trails**, **Intertexts** and **Topics** (each only when it has something to show), then the passage groups.
 
 ### Index
 
 - One group per passage the note cites. The main passage comes first, the others follow in canonical order, each with a note count.
 - Within a group, notes **about** the passage (their own main passage overlaps it) come first, then the others by how their reference fits the passage: **same verse** (or *same passage*, *same chapter*: it cites exactly this reference), **inside** (part of it), **contains** (a wider passage that includes it), **overlaps**, then **chapter** (only the chapter is mentioned). These describe the references, not the wording: *same verse* doesn't mean the note quotes it. Point at a tag to read it as a sentence (*Cites Daniel 7:9–14, which includes Daniel 7:13*).
 - Each result shows the folder and the line with the reference highlighted.
+- A note the one you're reading already links to is tagged **linked**, and its name is dimmed.
+- **This note cites**, above the groups, has one chip per chapter the note cites (*Dan 7*, *Zech 12*, *Matt 24*…). Click a chip to show only the groups in that chapter; click it again, or **show all**, for every group.
 - **Click** a result to open it in a new tab with the cursor on that line. The reference is briefly highlighted.
 - **Hold Ctrl** (Cmd on a Mac) and point at a result to preview the note at that line. To preview without the key, turn off *Passage Index* under **Settings → Page preview**. A plain point shows what a tag means.
 - **Hold Ctrl** (Cmd on a Mac) and point at a passage heading to read the verses (see *Verse pop-up*).
 - A passage with no other notes says so, with **Start a note** (see below).
 
-![The pane for Revelation 1:7–8: the trail, the tabs, and passage groups with results tagged about, topic, same verse and inside](images/pane-sidebar.jpg)
+![The pane for Revelation 1:7–8: its passage as the title, the Back and Forward arrows, This note cites, and passage groups with results tagged about, topic, same verse and inside](images/pane-sidebar.jpg)
+
+![The Zech 12 chip picked under This note cites: only the Zechariah 12:10 group is shown, with show all to see every group](images/cites-filter.jpg)
+
+#### Dim or mute a result
+
+Some notes turn up under nearly every passage, such as a book's index note. Point at a result and click the **×** (also in its right-click menu):
+
+![The × menu on Revelation - Index under Daniel 7:13: Dim here, or Mute everywhere](images/dim-menu.jpg)
+
+- **Dim here (under …, in this note):** fades the result under that one passage, in the note you're reading only. It's saved in that note's properties as a link with the passage, e.g. `pi-dim: ["[[Revelation - Index|Revelation 1:1]]"]`. A link without a passage (`"[[Revelation - Index]]"`) dims it under every passage in the note.
+- **Mute … everywhere:** writes `pi-mute: true` in the muted note's own properties, so it's faded in every pane.
+
+A faded result goes to the end of its group, loses its line, and isn't counted (the count's tooltip says how many are dimmed). Click the eye on its row to bring it back. The values are whole links, so Obsidian keeps them up to date when you rename a note.
+
+![Daniel 7:13 with Revelation - Index dimmed: faded, last in the group, with the eye to undim it](images/dimmed.jpg)
 
 #### Right-click a result
 
 - **Open in new tab** or **Open to the right**.
 - **Insert link at cursor:** puts a link to that note where your cursor is in the note you're reading. Select some text first and it becomes the link's display text. In reading view there's no cursor, so the link is copied instead.
+- **Add to Related:** adds the note to the Related list at the top of the note you're reading (see *Related*).
+- **Dim here** or **Mute … everywhere** (see above).
 - **Copy link**, **Copy this line**, **Reveal in file explorer**.
 
 #### Right-click a passage heading
@@ -57,34 +79,43 @@ The pane has four tabs: **Index**, **Map**, **Rabbit trails** and **Gaps**. The 
 - **Add … as an intertext…** (see [Intertexts](#intertexts)).
 - Collapse or expand the groups.
 
-### Trail
+### Back and Forward
 
-Open a note from the pane and a trail starts: the note you were reading, then each note you open after it, whether from the pane, a link or a tab. It shows above the tabs as `Revelation 1v7-8 › Daniel 7v13-14 › Matthew 24v29-31`.
+Notes opened from the pane go to new tabs, so Obsidian's own Back (which works inside one tab) can't take you back to where you were. The pane's **←** and **→** arrows can: they go through the notes you've been in, across tabs, whether you opened them from the pane, a link or a tab. If the note's tab is still open it comes to the front; otherwise the note opens in a new tab. Point at an arrow to see which note it goes to.
 
-- **Click** a step to go back to it. Its tab comes to the front, or the note opens again at the line you opened it on.
-- **Hold Ctrl** (Cmd) and point at a step to preview it.
-- Go back to an earlier step and open something new, and the steps after it are dropped, as with a browser's Back.
-- Long trails fold in the middle; click **…** for the hidden steps.
-- The buttons at the end go back to the start, copy the trail as links (`[[A]] → [[B]] → [[C]]`), or end it.
-- **Click the footprints** at the start of the trail for a list of its notes. Click one to go there, or **×** to take a detour out of the trail; the steps on either side join up. The note you're on stays.
+The same moves are commands, **Passage Index: Back (to the note before, in any tab)** and **Passage Index: Forward**, so you can give them hotkeys. The list is kept until you restart Obsidian.
 
-![A trail of three notes above the pane's tabs](images/trail.jpg)
+### Related
 
-The trail is kept until you end it or restart Obsidian. Where the notes open is a setting: a new tab for each, or one trail tab that's reused.
+A short list of links at the top of a note, for the notes you want to keep at hand. Right-click a result and choose **Add to Related**, and Passage Index writes it for you:
+
+```markdown
+# Revelation 1:7-8
+
+###### Related
+- [[Zechariah 12v10]]
+- [[Son of Man]]
+
+---
+```
+
+The list goes under the note's H1 title, or first in the note if there's no title, and a line (`---`) separates it from the rest. A link that's already there isn't added twice. The heading can be an H5 or H6 named *Related*; the pane shows it in small caps. The list records which notes go together, not what the note cites, so Passage Index doesn't read references in it.
+
+![The Related list at the top of Revelation 1v7-8, with its heading in small caps](images/related.jpg)
 
 ### Start a note
 
 When a passage has no note of its own, **Start a note** (in an empty group, the Gaps tab, or the right-click menu) makes one. A small window asks for the name and folder (both suggested, both editable), says how Passage Index will read the name, and shows what the note will contain. Nothing is written until you choose **Create**.
 
-The new note is plain, with no properties or template, so you can add your own. Its body starts with the trail that led to it:
+The new note is plain, with no properties or template, so you can add your own. Its body starts with a link to the note you came from:
 
 ```markdown
-Trail: [[Revelation 1v7-8]] → Revelation 14:14
+From: [[Revelation 1v7-8]]
 ```
 
-The note opens with the cursor below that line and becomes the next step of the trail.
+The note opens with the cursor below that line.
 
-![The Start a note window for Revelation 14:14, with the trail that led there](images/start-note.jpg)
+![The Start a note window for Revelation 14:14, starting with a link to the note it came from](images/start-note.jpg)
 
 ### Rabbit trails
 
@@ -174,6 +205,8 @@ Pick a verse in the Map and, below its notes, **Connections** shows the passages
 
 What counts as a connection: a topic note, or a short note about the centre verse (a main passage of two verses or fewer), counts as a whole. Any other note counts only what it cites in the same paragraph as the centre verse, or under a heading for that verse (`### 3:5 …`), plus its own main passage. Each list item and each table row counts as a paragraph of its own, so the next line of an Intertexts list isn't taken as connected. Index notes (by default, notes with `type: index` or `type: book`) gather everyone else's references, so they're left out, and the summary says how many (*1 index note left out*).
 
+**Set aside** a passage you judge isn't a real connection for this centre: right-click its dot or line, or use the **Set aside** link under the notes behind a line. It's faded, not removed, and only for this centre. A **set aside · restore** chip brings them all back, or right-click one and choose **Restore**. What you set aside is saved in the plugin's settings.
+
 ![Connections for Revelation 1:7: Daniel 7:13 and Zechariah 12:10 on the left; Matthew 24:30, Mark 14:62, John 19:37 and Revelation 14:14 on the right](images/connections.jpg)
 
 The command **Insert coverage map** adds a live `pi-map` code block to a note:
@@ -197,7 +230,7 @@ Verses your notes cite that have no note of their own: a list of what you might 
 
 ## Verse pop-up
 
-Hold **Ctrl** (Cmd on a Mac) and point at a passage in the pane to read the verses, or click the main passage at the top of the pane (click again or press Esc to close). The pop-up uses a hidden copy of a translation that Passage Index downloads once (see *Translations*). With more than one downloaded, switch between them in the pop-up.
+Hold **Ctrl** (Cmd on a Mac) and point at a passage in the pane to read the verses. (To read the note's own passage, click it at the top of the pane: it opens in the pane itself.) The pop-up uses a hidden copy of a translation that Passage Index downloads once (see *Translations*). With more than one downloaded, switch between them in the pop-up.
 
 ![The verse pop-up showing Daniel 7:13 in the BSB](images/verse-popup.jpg)
 
@@ -223,7 +256,6 @@ Topic notes are notes about a subject rather than a passage. A note counts as a 
 - **Group passages by section (pericopes):** groups the note's passages under a translation's section headings (BSB, LEB or TCENT; download one in the Translations tab).
 - **Hide broad matches** and **Hide chapter-only mentions**, with a button in the pane to show them.
 - **Highlight duration** and **Hover previews**.
-- **Trail: open notes in:** a new tab for each note (default), or one trail tab that's reused, so Obsidian's Back and Forward work in it.
 - **Rabbit trails note:** where saved rabbit trails go (default `Rabbit trails.md`). It's read even if it's in an excluded folder.
 - **Connections:** which notes count as index notes and are left out of Connections and Also cited with: a frontmatter property and its values (default `type`: `index`, `book`).
 
