@@ -1758,8 +1758,10 @@ class PassagePane extends ItemView {
       if (dimmed.length) g.notes = g.notes.filter((n) => !why.get(n));
       const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length || dimmed.length ? "" : " is-empty") });
       dets.push(det);
-      det.open = this.citeFilter ? true : (remembered[g.key] ?? g.open);
-      remember(det, g.key);
+      // A chip filter opens the groups, but folding one sticks (kept apart from the normal state).
+      const fkey = this.citeFilter ? "cf:" + g.key : g.key;
+      det.open = this.citeFilter ? (remembered[fkey] ?? true) : (remembered[fkey] ?? g.open);
+      remember(det, fkey);
       const sum = det.createEl("summary");
       setIcon(sum.createSpan({ cls: "pi-chevron" }), "chevron-right");
       const label = sum.createSpan({ cls: "pi-passage", text: g.label });
@@ -1905,7 +1907,12 @@ ${was}` : `Section: ${b.s.title}`);
       const on = cf && cf.book === ch.book && cf.c === ch.c;
       const chip = chips.createSpan({ cls: "pi-chip" + (on ? " is-active" : ""), text: `${mapAbbr(ch.book)} ${ch.c}`,
         attr: { "aria-label": `${BOOK_NAME[ch.book] || ""} ${ch.c}: cited ${plural(ch.n, "time")}. Click to show only its passages.` } });
-      chip.addEventListener("click", () => { this.citeFilter = on ? null : { book: ch.book, c: ch.c }; this.render(); });
+      chip.addEventListener("click", () => {
+        this.citeFilter = on ? null : { book: ch.book, c: ch.c };
+        const st = this.openState.get(file.path);
+        if (st) for (const k of Object.keys(st)) if (k.startsWith("cf:")) delete st[k];
+        this.render();
+      });
     }
   }
 
