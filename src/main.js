@@ -1,5 +1,5 @@
 // Passage Index — Obsidian plugin entry point.
-import { Plugin, ItemView, PluginSettingTab, Setting, TFile, TFolder, MarkdownView, Menu, Modal, MarkdownRenderChild, Notice, setIcon, requestUrl, normalizePath, editorLivePreviewField, AbstractInputSuggest } from "obsidian";
+import { Plugin, ItemView, PluginSettingTab, Setting, TFile, TFolder, MarkdownView, Menu, Modal, MarkdownRenderChild, Notice, setIcon, requestUrl, normalizePath, editorLivePreviewField, AbstractInputSuggest, getLinkpath } from "obsidian";
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { createReader, format } from "./reader.js";
@@ -465,6 +465,22 @@ class PassageIndexPlugin extends Plugin {
   dimReason(dims, path, ref) {
     if (this.isMuted(path)) return "muted";
     return dims.some((d) => d.path === path && (!d.ref || format(d.ref) === format(ref))) ? "here" : null;
+  }
+
+  // The notes `file` links to, for the "linked" tag: Obsidian's resolved links, less links that
+  // appear only in pi-dim (dimming a note isn't linking to it). Memoised per metadata cache entry.
+  linkedPaths(file) {
+    const resolved = this.app.metadataCache.resolvedLinks[file.path] || {};
+    const cache = this.app.metadataCache.getFileCache(file);
+    const fmLinks = cache?.frontmatterLinks || [];
+    if (!fmLinks.some((l) => l.key === DIM_KEY || l.key.startsWith(DIM_KEY + "."))) return new Set(Object.keys(resolved));
+    if (this.linkedMemo?.cache === cache) return this.linkedMemo.set;
+    const set = new Set();
+    const add = (l) => { const f = this.app.metadataCache.getFirstLinkpathDest(getLinkpath(l.link), file.path); if (f) set.add(f.path); };
+    for (const l of [...(cache.links || []), ...(cache.embeds || [])]) add(l);
+    for (const l of fmLinks) if (!(l.key === DIM_KEY || l.key.startsWith(DIM_KEY + "."))) add(l);
+    this.linkedMemo = { cache, set };
+    return set;
   }
 
   isMuted(path) {
@@ -1935,7 +1951,7 @@ ${was}` : `Section: ${b.s.title}`);
     if (n.about) meta.createSpan({ cls: "pi-tag pi-about", text: "about", attr: { "aria-label": "A note on this passage: its main passage covers it" } });
     if (this.plugin.isTopic(n.path)) meta.createSpan({ cls: "pi-tag pi-topic", text: "topic" });
     // This note already links to it (a link anywhere in the note, as Topics shows).
-    const linked = !!(file && this.app.metadataCache.resolvedLinks[file.path]?.[n.path]);
+    const linked = !!(file && this.plugin.linkedPaths(file).has(n.path));
     if (linked) { item.addClass("is-linked"); meta.createSpan({ cls: "pi-tag pi-linked", text: "linked", attr: { "aria-label": "This note already links to it" } }); }
     meta.createSpan({ cls: `pi-tag pi-${n.match}`, text: n.matchLabel, attr: n.matchTip ? { "aria-label": n.matchTip } : {} });
     if (n.otherGroups) meta.createSpan({ cls: "pi-tag pi-multi", text: `+${n.otherGroups}`, attr: { "aria-label": `Also under ${n.otherGroups} other passage(s) in this note` } });
@@ -2192,13 +2208,13 @@ ${was}` : `Section: ${b.s.title}`);
   renderTopics(el, file, isHidden, groups) {
     const all = this.plugin.index.topicsFor(file.path, (p) => this.plugin.isTopic(p), groups);
     if (!all.length) return;
-    const links = this.app.metadataCache.resolvedLinks[file.path] || {};
+    const linkedSet = this.plugin.linkedPaths(file);
     const topics = [];
     let nHidden = 0;
     for (const t of all) {
       const via = t.via.filter((v) => !isHidden(v));
       if (!via.length) { nHidden++; continue; }
-      topics.push({ ...t, via, linked: !!links[t.path] });
+      topics.push({ ...t, via, linked: linkedSet.has(t.path) });
     }
     sortTopics(topics);
 
