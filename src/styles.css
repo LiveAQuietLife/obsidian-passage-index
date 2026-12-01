@@ -453,3 +453,11 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-dim-btn { padding: 0 2px; visibility: hidden; }
 .passage-index .pi-dim-btn svg { width: 12px; height: 12px; }
 .passage-index .pi-item:hover .pi-dim-btn { visibility: visible; }
+
+/* Dimmed passages (pi-dim-passages): folded into a "Dimmed" section at the end, faded; the
+   × on a passage row (on hover) dims or hides it, the eye undims it. */
+.passage-index .pi-dimmed-groups { border-top: 1px solid var(--background-modifier-border); padding: 4px 0; }
+.passage-index .pi-dimmed-groups > summary { color: var(--text-faint); }
+.passage-index .pi-group.is-dimmed { opacity: 0.5; }
+.passage-index .pi-group.is-dimmed:hover { opacity: 0.85; }
+.passage-index .pi-group > summary:hover .pi-group-dim { visibility: visible; }

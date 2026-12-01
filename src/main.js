@@ -9,7 +9,7 @@ import { BOOKS } from "./books.js";
 import { coverage, alsoCited, verseStar, marks, level } from "./coverage.js";
 import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
 import { addRelatedLink, RELATED_HEAD } from "./related.js";
-import { DIM_KEY, MUTE_KEY, parseDimEntry, dimEntry, dimList, isMuteOn } from "./dim.js";
+import { DIM_KEY, MUTE_KEY, PDIM_KEY, parseDimEntry, dimEntry, dimList, isMuteOn } from "./dim.js";
 
 // Verse numbers in Bible chapter notes, Live Preview. The notes keep "###### 3" lines (so
 // [[Genesis 1#3]] links work); in a note whose frontmatter has `bible-chapter`, PI hides each
@@ -444,6 +444,25 @@ class PassageIndexPlugin extends Plugin {
     const names = refs.map(format).join(", ");
     new Notice(on ? `Passage Index: ignoring ${names} in this note.`
       : `Passage Index: no longer ignoring ${names}` + (removed.some((x) => !refs.some((r) => format(r) === x)) ? ` (removed ${removed.join(", ")})` : "") + ".");
+  }
+
+  // ---- Dimmed passages (pi-dim-passages, see dim.js) ---------------------------------------
+  dimmedPassages(file) {
+    const v = this.app.metadataCache.getFileCache(file)?.frontmatter?.[PDIM_KEY];
+    return dimList(v).flatMap((x) => this.reader.parse(x));
+  }
+  // Dim (on) or undim (off) passages in `file`'s pane. Undimming removes any entry covering them.
+  async setPassageDim(file, refs, on) {
+    const entryCovers = (x, r) => this.reader.parse(String(x)).some((i) => covers(i, r));
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      let list = dimList(fm[PDIM_KEY]);
+      if (on) {
+        for (const r of refs) if (!list.some((x) => entryCovers(x, r))) list.push(format(r));
+      } else list = list.filter((x) => !refs.some((r) => entryCovers(x, r)));
+      if (list.length) fm[PDIM_KEY] = list;
+      else delete fm[PDIM_KEY];
+    });
+    window.setTimeout(() => this.refreshViews(), 300);
   }
 
   // ---- Dimmed results (see dim.js) --------------------------------------------------------
@@ -1735,7 +1754,12 @@ class PassagePane extends ItemView {
     this.renderTopics(el, file, isHidden, groups);
     // A chip in "This note cites" narrows the passage groups to that chapter (and opens them).
     const cf = this.citeFilter;
-    const shownGroups = cf ? groups.filter((g) => g.ref.book === cf.book && g.ref.c1 <= cf.c && cf.c <= g.ref.c2) : groups;
+    // Dimmed passages (pi-dim-passages) fold into a "Dimmed" section at the end.
+    const pdims = this.plugin.dimmedPassages(file);
+    const isDimGroup = (g) => !g.isMain && pdims.some((d) => covers(d, g.ref));
+    const inCf = (g) => !cf || (g.ref.book === cf.book && g.ref.c1 <= cf.c && cf.c <= g.ref.c2);
+    const dimGroups = groups.filter((g) => isDimGroup(g) && inCf(g));
+    const shownGroups = groups.filter((g) => !isDimGroup(g) && inCf(g));
 
     if (!groups.length) { el.createDiv({ cls: "pi-empty", text: "No scripture references in this note." }); return; }
 
@@ -1762,7 +1786,9 @@ class PassagePane extends ItemView {
       });
     };
     const dims = this.plugin.dimEntries(file);
-    const renderGroup = (parent, g) => {
+    // Passages no other note cites (the 0s), for "Dim all ... with no other notes".
+    const emptyRefs = groups.filter((g) => !g.isMain && !isDimGroup(g) && !g.notes.some((n) => !isHidden(n))).map((g) => g.ref);
+    const renderGroup = (parent, g, gDim) => {
       // Hidden matches are counted so the group can offer to show them.
       const nBroad = hideBroad ? g.notes.filter((n) => n.broad).length : 0;
       const nChapter = hideChapter ? g.notes.filter((n) => n.chapterOnly && !n.broad).length : 0;
@@ -1772,7 +1798,7 @@ class PassagePane extends ItemView {
       const why = new Map(g.notes.map((n) => [n, this.plugin.dimReason(dims, n.path, g.ref)]));
       const dimmed = g.notes.filter((n) => why.get(n));
       if (dimmed.length) g.notes = g.notes.filter((n) => !why.get(n));
-      const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length || dimmed.length ? "" : " is-empty") });
+      const det = parent.createEl("details", { cls: "pi-group" + (g.isMain ? " is-main" : "") + (g.notes.length || dimmed.length ? "" : " is-empty") + (gDim ? " is-dimmed" : "") });
       dets.push(det);
       // A chip filter opens the groups, but folding one sticks (kept apart from the normal state).
       const fkey = this.citeFilter ? "cf:" + g.key : g.key;
@@ -1798,9 +1824,25 @@ class PassagePane extends ItemView {
       const countTip = [hidden ? hiddenText(nChapter, nBroad) : "", dimmed.length ? `${dimmed.length} dimmed` : ""].filter(Boolean).join(", ");
       sum.createSpan({ cls: "pi-count", text: String(g.notes.length),
         attr: countTip ? { "aria-label": countTip } : {} });
+      // × (on hover): dim or hide this passage; on a dimmed passage, the eye undims it.
+      if (!g.isMain) {
+        const x = sum.createSpan({ cls: "clickable-icon pi-dim-btn pi-group-dim",
+          attr: { "aria-label": gDim ? "Dimmed in this note. Click to undim." : "Dim or hide…" } });
+        setIcon(x, gDim ? "eye" : "x");
+        x.addEventListener("click", (evt) => {
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (gDim) this.plugin.setPassageDim(file, [g.ref], false);
+          else {
+            const menu = new Menu();
+            this.passageDimItems(menu, g, file, false, emptyRefs);
+            menu.showAtMouseEvent(evt);
+          }
+        });
+      }
       sum.addEventListener("contextmenu", (evt) => {
         evt.preventDefault();
-        this.groupMenu(evt, g, det, setAll, file);
+        this.groupMenu(evt, g, det, setAll, file, gDim, emptyRefs);
       });
 
       const list = det.createDiv({ cls: "pi-list" });
@@ -1838,7 +1880,7 @@ class PassagePane extends ItemView {
     else {
       const buckets = [];
       const byKey = new Map();
-      for (const g of groups) {
+      for (const g of shownGroups) {
         const s = !g.isMain && g.ref.book <= 66 ? sectionOf(secBible, g.ref) : null;
         const key = s && `sec:${s.book}:${s.c1}:${s.v1}`;
         if (s && byKey.has(key)) { byKey.get(key).groups.push(g); continue; }
@@ -1879,7 +1921,29 @@ ${was}` : `Section: ${b.s.title}`);
         count.setAttr("aria-label", `${b.groups.length} passages in this section${n ? `, ${plural(n, "note")}` : ""}`);
       }
     }
+    if (dimGroups.length) {
+      const det = el.createEl("details", { cls: "pi-dimmed-groups" });
+      dets.push(det);
+      det.open = remembered["dimmed-groups"] ?? false;
+      remember(det, "dimmed-groups");
+      const sum = det.createEl("summary");
+      setIcon(sum.createSpan({ cls: "pi-chevron" }), "chevron-right");
+      sum.createSpan({ cls: "pi-passage", text: "Dimmed" });
+      sum.createSpan({ cls: "pi-count", text: String(dimGroups.length),
+        attr: { "aria-label": `Passages dimmed in this note (${PDIM_KEY} in its properties)` } });
+      const inner = det.createDiv({ cls: "pi-section-list" });
+      for (const g of dimGroups) renderGroup(inner, g, true);
+    }
     if (this.plugin.lastBuild) el.createDiv({ cls: "pi-foot", text: `Index: ${this.plugin.lastBuild}` });
+  }
+
+  // Dim / hide choices for a passage group (its × button and right-click menu).
+  // emptyRefs: passages no other note cites, offered all at once.
+  passageDimItems(menu, g, file, gDim, emptyRefs) {
+    if (gDim) menu.addItem((i) => i.setTitle(`Undim ${g.label}`).setIcon("eye").onClick(() => this.plugin.setPassageDim(file, [g.ref], false)));
+    else menu.addItem((i) => i.setTitle(`Dim ${g.label} in this note`).setIcon("eye-off").onClick(() => this.plugin.setPassageDim(file, [g.ref], true)));
+    if (!gDim && emptyRefs?.length > 1) menu.addItem((i) => i.setTitle(`Dim all ${emptyRefs.length} passages with no other notes`).setIcon("eye-off").onClick(() => this.plugin.setPassageDim(file, emptyRefs, true)));
+    menu.addItem((i) => i.setTitle(`Hide ${g.label} (ignore in this note)`).setIcon("x").onClick(() => this.plugin.setIgnored(file, [g.ref], true)));
   }
 
   // The main passage's text, in the pane under the title (the pop-up's translation).
@@ -2620,7 +2684,7 @@ ${was}` : `Section: ${b.s.title}`);
   }
 
   // Right-click on a passage heading.
-  groupMenu(evt, g, det, setAll, file) {
+  groupMenu(evt, g, det, setAll, file, gDim, emptyRefs) {
     const menu = new Menu();
     const name = (p) => p.split("/").pop().replace(/\.md$/, "");
     const tfile = (p) => this.app.vault.getAbstractFileByPath(p);
@@ -2647,6 +2711,11 @@ ${was}` : `Section: ${b.s.title}`);
       menu.addItem((i) => i.setTitle("Show in this note").setIcon("locate").onClick(() => this.plugin.showInNote(file, g)));
     }
     if (g.ref?.book <= 66) menu.addItem((i) => i.setTitle("Show in Map").setIcon("map").onClick(() => this.showInMap(g.ref)));
+    if (!g.isMain) {
+      menu.addSeparator();
+      this.passageDimItems(menu, g, file, gDim, emptyRefs);
+      menu.addSeparator();
+    }
     menu.addItem((i) => i.setTitle(`Copy “${g.label}”`).setIcon("copy")
       .onClick(() => this.copy(g.label, "Passage copied")));
     if (g.notes.length) {

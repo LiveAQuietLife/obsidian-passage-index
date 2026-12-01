@@ -7,6 +7,9 @@
 
 export const DIM_KEY = "pi-dim";
 export const MUTE_KEY = "pi-mute";
+// - `pi-dim-passages` in the note being read: passages dimmed in its pane ([Exod 20, Heb 3]; a
+//   chapter covers its verses). Their groups fold into a "Dimmed" section at the end of the list.
+export const PDIM_KEY = "pi-dim-passages";
 
 // "[[Note|Revelation 1:1]]" -> { link: "Note", label: "Revelation 1:1" }; "[[Note]]" -> label "".
 // Anything that isn't one whole link is null (left alone).
