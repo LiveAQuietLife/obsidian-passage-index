@@ -6,6 +6,8 @@ Desktop only.
 
 **New to it? Try the [hands-on tutorial](docs/tutorial.md):** follow Revelation 1:7 through a small [demo vault](https://github.com/LiveAQuietLife/obsidian-passage-index/releases/latest/download/passage-index-demo-vault.zip) in Obsidian.
 
+**Found a bug or have an idea?** [Open an issue](https://github.com/LiveAQuietLife/obsidian-passage-index/issues/new/choose). Questions are welcome too.
+
 ![A note on Revelation 1:7–8 with the Passage Index pane beside it](images/main-view.jpg)
 
 ## What it reads
