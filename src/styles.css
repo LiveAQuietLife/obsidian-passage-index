@@ -28,6 +28,11 @@
 .passage-index .pi-chevron svg { width: 14px; height: 14px; }
 .passage-index .pi-group[open] > summary .pi-chevron { transform: rotate(90deg); }
 .passage-index .pi-passage { flex: 0 1 auto; margin-right: auto; }
+/* Note icon after the passage when you have a note about it (it takes the passage's auto margin). */
+.passage-index .pi-group > summary.has-about .pi-passage { margin-right: 2px; }
+.passage-index .pi-about-icon { margin-right: auto; padding: 0 2px; color: var(--text-faint); }
+.passage-index .pi-about-icon svg { width: 13px; height: 13px; }
+.passage-index .pi-about-icon:hover { color: var(--text-accent); }
 .passage-index .pi-passage.is-jump { cursor: pointer; }
 .passage-index .pi-passage.is-jump:hover { text-decoration: underline; }
 

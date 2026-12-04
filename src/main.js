@@ -1839,6 +1839,8 @@ class PassagePane extends ItemView {
       const nChapter = hideChapter ? g.notes.filter((n) => n.chapterOnly && !n.broad).length : 0;
       const hidden = nBroad + nChapter;
       if (hidden) g.notes = g.notes.filter((n) => !isHidden(n));
+      // Notes about this passage (their main passage overlaps it), for the icon in the header.
+      const abouts = g.isMain ? [] : g.notes.filter((n) => n.about);
       // Dimmed rows (pi-dim here, or pi-mute in the note) go last, faded, and aren't counted.
       const why = new Map(g.notes.map((n) => [n, this.plugin.dimReason(dims, n.path, g.ref)]));
       const dimmed = g.notes.filter((n) => why.get(n));
@@ -1866,6 +1868,22 @@ class PassagePane extends ItemView {
         });
       }
       this.wireVerse(label, g);
+      // A note icon when you have a note about this passage: click to open it (a list if several).
+      if (abouts.length) {
+        sum.addClass("has-about");
+        const nm = (p) => p.split("/").pop().replace(/\.md$/, "");
+        const tip = abouts.length === 1 ? `Your note on it: ${nm(abouts[0].path)}. Click to open.` : `${abouts.length} notes on it. Click to choose.`;
+        const icon = sum.createSpan({ cls: "clickable-icon pi-about-icon", attr: { "aria-label": tip } });
+        setIcon(icon, abouts.length === 1 ? "file-text" : "files");
+        icon.addEventListener("click", (evt) => {
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (abouts.length === 1) { this.plugin.openResult(abouts[0].path, -1); return; }
+          const menu = new Menu();
+          for (const n of abouts) menu.addItem((i) => i.setTitle(nm(n.path)).setIcon("file-text").onClick(() => this.plugin.openResult(n.path, -1)));
+          menu.showAtMouseEvent(evt);
+        });
+      }
       const countTip = [hidden ? hiddenText(nChapter, nBroad) : "", dimmed.length ? `${dimmed.length} dimmed` : ""].filter(Boolean).join(", ");
       sum.createSpan({ cls: "pi-count", text: String(g.notes.length),
         attr: countTip ? { "aria-label": countTip } : {} });
