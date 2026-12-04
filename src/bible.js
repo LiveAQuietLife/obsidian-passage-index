@@ -15,8 +15,9 @@ const USFM = [
   "MAT", "MRK", "LUK", "JHN", "ACT", "ROM", "1CO", "2CO", "GAL", "EPH", "PHP", "COL", "1TH", "2TH",
   "1TI", "2TI", "TIT", "PHM", "HEB", "JAS", "1PE", "2PE", "1JN", "2JN", "3JN", "JUD", "REV",
 ];
-// Apocrypha in books.js (ids 101–108). 4 Ezra (109) is 2 Esdras 3–14, so it isn't mapped.
-const EXTRA_USFM = { 101: "TOB", 102: "JDT", 103: "WIS", 104: "SIR", 105: "BAR", 106: "1MA", 107: "2MA", 108: "2ES" };
+// Apocrypha in books.js (ids 101–108), plus the Psalms of Solomon (129, in ASVBT).
+// 4 Ezra (109) is 2 Esdras 3–14, so it isn't mapped.
+const EXTRA_USFM = { 101: "TOB", 102: "JDT", 103: "WIS", 104: "SIR", 105: "BAR", 106: "1MA", 107: "2MA", 108: "2ES", 129: "PSS" };
 // Greek Esther and Daniel (with the additions) stand in when a Septuagint has no EST/DAN.
 const ALT_USFM = { EST: "ESG", DAN: "DAG" };
 
@@ -43,12 +44,17 @@ const TRANSLATIONS = [
   { id: "eng_ulb", short: "ULB", name: "Unlocked Literal Bible", group: "Literal", license: "credit", url: EB + "engULB" },
   { id: "eng_kjv", short: "KJV", name: "King James Version", group: "Classic", license: "pd", url: EB + "eng-kjv2006" },
   { id: "eng_asv", short: "ASV", name: "American Standard Version (1901)", group: "Classic", license: "pd", url: EB + "eng-asv" },
+  { id: "eng_abt", short: "ASVBT", name: "ASV Byzantine Text (with Apocrypha and Psalms of Solomon)", group: "Classic", license: "pd", url: EB + "engasvbt" },
   { id: "eng_rv5", short: "RV", name: "Revised Version (1885)", group: "Classic", license: "pd", url: EB + "eng-rv" },
   { id: "eng_dby", short: "Darby", name: "Darby Translation", group: "Classic", license: "pd", url: EB + "engDBY" },
   { id: "eng_wbs", short: "Webster", name: "Webster Bible", group: "Classic", license: "pd", url: EB + "engwebster" },
   { id: "eng_gnv", short: "Geneva", name: "Geneva Bible (1599)", group: "Classic", license: "pd", url: EB + "enggnv" },
   { id: "eng_dra", short: "DRA", name: "Douay-Rheims (1899)", group: "Classic", license: "pd", url: EB + "engDRA" },
   { id: "eng_bre", short: "Brenton", name: "Brenton English Septuagint (LXX numbering)", group: "Old Testament only", license: "pd", url: EB + "eng-Brenton" },
+  { id: "eng_boy", short: "UBES", name: "Updated Brenton English Septuagint (LXX numbering)", group: "Old Testament only", license: "pd", url: EB + "englxxup" },
+  { id: "eng_lxx", short: "LXX2012", name: "LXX2012 Septuagint, American English (LXX psalms; titles not numbered)", group: "Old Testament only", license: "pd", url: EB + "eng-lxx2012" },
+  { id: "eng_lxu", short: "LXX2012 UK", name: "LXX2012 Septuagint, British English (LXX psalms; titles not numbered)", group: "Old Testament only", license: "pd", url: EB + "eng-uk-lxx2012" },
+  { id: "grc_bre", short: "LXX Greek", name: "Septuagint in Greek, Brenton's edition (LXX numbering)", group: "Old Testament only", license: "pd", url: EB + "grcbrent" },
   { id: "eng_jps", short: "JPS", name: "JPS Tanakh (1917)", group: "Old Testament only", license: "pd", url: EB + "engjps" },
   { id: "eng_tnt", short: "Tyndale", name: "Tyndale New Testament", group: "New Testament only", license: "pd", url: EB + "engtnt" },
   { id: "eng_tce", short: "TCENT", name: "Text-Critical English New Testament", group: "New Testament only", license: "credit", sections: true, url: EB + "engtcent" },

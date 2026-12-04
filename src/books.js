@@ -110,6 +110,7 @@ const EXTRA = [
   [126, "1QS", "1QS"],
   [127, "1QM", "1QM"],
   [128, "CD", { alias: "CD", verseOnly: true }],
+  [129, "Psalms of Solomon", "Psalms of Solomon", "Pss. Sol", "Pss Sol", "Ps. Sol", "Ps Sol", "PsSol"],
 ];
 
 const BOOKS = [...BIBLE, ...EXTRA];

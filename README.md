@@ -20,7 +20,7 @@ Passage Index reads scripture references in every note and treats variants as th
 - **References in parentheses:** `Zech 14 (cf. 14:4; also 14:21)`.
 - **Filenames:** `Isaiah 56v7.md` or `The Son of Man (Matt 24.30).md`. The passage in a note's filename is its **main passage**. A `passage:` property in frontmatter overrides it (another property name can be set in settings). A note without one shows **Set main passage…** at the top of the pane.
 - **Septuagint Psalms:** a Psalm reference marked LXX is converted to English numbering (`Ps 88:38 LXX` is read as Psalm 89:37).
-- **Beyond the Bible:** 1–2 Enoch, Jubilees, the Testaments of the Twelve Patriarchs, the Testament of Job, 1QS, 1QM, CD, the Apocrypha and 4 Ezra (chapter:verse forms).
+- **Beyond the Bible:** 1–2 Enoch, Jubilees, the Testaments of the Twelve Patriarchs, the Testament of Job, 1QS, 1QM, CD, the Psalms of Solomon (`Pss. Sol. 17:21`, `Ps. Sol.`, `PsSol`), the Apocrypha and 4 Ezra (chapter:verse forms).
 
 Links count by their display text. A link without display text counts only if the linked note's name starts with a passage (`[[Mark 1v15]]`).
 
@@ -63,6 +63,16 @@ A faded result goes to the end of its group, loses its line, and isn't counted (
 
 ![Daniel 7:13 with Revelation - Index dimmed: faded, last in the group, with the eye to undim it](images/dimmed.jpg)
 
+#### Dim or hide a passage
+
+Some passages the note cites aren't worth a group, such as a reference in a source's title in a footnote (*Episode 181: Hebrews 3*). Point at a passage heading and click the **×** (also in its right-click menu):
+
+- **Dim … in this note:** folds the group into a **Dimmed** section at the end of the list, faded. It's saved in the note's properties, e.g. `pi-dim-passages: [Hebrews 3]`. A chapter covers its verses.
+- **Dim all N passages with no other notes:** dims every group with no notes at once (shown when there are two or more).
+- **Hide … (ignore in this note):** adds the passage to `pi-ignore` (see *Settings*): the group goes away, and this note no longer appears under that passage elsewhere.
+
+Click the eye on a dimmed passage to bring it back. The note's main passage can't be dimmed or hidden this way.
+
 #### Right-click a result
 
 - **Open in new tab** or **Open to the right**.
@@ -79,6 +89,7 @@ A faded result goes to the end of its group, loses its line, and isn't counted (
 - **Start a note on …** (when no note is about this passage) and **Save as a rabbit trail…**.
 - **Show in Map:** the Map tab at that passage, with its notes and Connections. Also in the right-click menus of the Rabbit trails and Gaps tabs.
 - **Add … as an intertext…** (see [Intertexts](#intertexts)).
+- **Dim … in this note** or **Hide …** (see *Dim or hide a passage*).
 - Collapse or expand the groups.
 
 ### Back and Forward
@@ -265,6 +276,8 @@ Topic notes are notes about a subject rather than a passage. A note counts as a 
 ### Translations
 
 Downloads translations as hidden copies (in the plugin's folder, not notes) for the verse pop-up and for sections. Each downloaded translation shows its license and terms. Translations come from [bible.helloao.org](https://bible.helloao.org); any id from its list can be used.
+
+The list includes several Septuagints (Brenton, Updated Brenton, LXX2012 in American and British English, and Brenton's Greek text) and the **ASV Byzantine Text**, which has the Apocrypha and the Psalms of Solomon. The Septuagints number the Psalms as the Septuagint does; LXX2012 doesn't count the psalm titles as verses.
 
 ### Open in
 

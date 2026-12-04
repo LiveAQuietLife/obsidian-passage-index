@@ -34,6 +34,23 @@ if (bre) {
   check("Brenton Daniel (Greek, DAG)", look(bre, "Dan 12:3").ok, look(bre, "Dan 12:3").note);
   check("Brenton has no NT", !look(bre, "Matt 5:3").ok && /doesn't include/.test(look(bre, "Matt 5:3").note));
 }
+const boy = load("eng_boy");
+if (boy) check("Updated Brenton Psalm title kept", /Psalm of David/.test(first(boy, "Ps 3:1")), first(boy, "Ps 3:1"));
+const lxx = load("eng_lxx");
+if (lxx) {
+  check("LXX2012 Ps 22 is the shepherd psalm (LXX psalms)", /tends me as a shepherd/.test(first(lxx, "Ps 22:1")), first(lxx, "Ps 22:1"));
+  check("LXX2012 Ps 3:1 is not the title", /O Lord, why/.test(first(lxx, "Ps 3:1")), first(lxx, "Ps 3:1"));
+  check("LXX2012 has Hebrew Esther and Daniel", look(lxx, "Esth 1:1").ok && look(lxx, "Dan 12:3").ok);
+}
+const grc = load("grc_bre");
+if (grc) check("Greek Brenton Ps 2:7", /υἱός μου εἶ σὺ/.test(first(grc, "Ps 2:7")), first(grc, "Ps 2:7"));
+const abt = load("eng_abt");
+if (abt) {
+  check("ASVBT Psalms of Solomon 17:43", /more refined than costly gold/.test(first(abt, "Pss. Sol. 17:43")), first(abt, "Pss. Sol. 17:43"));
+  check("ASVBT Psalms of Solomon 17:21", /son of David/.test(first(abt, "Ps. Sol. 17:21")), first(abt, "Ps. Sol. 17:21"));
+  check("ASVBT has NT and Apocrypha", look(abt, "Matt 5:3").ok && look(abt, "1 Macc 1:1").ok);
+}
+if (bre) check("Brenton has no Psalms of Solomon", /doesn't include/.test(look(bre, "Pss. Sol. 17:43").note));
 const dra = load("eng_dra");
 if (dra) check("Douay-Rheims 1 Maccabees", look(dra, "1 Macc 1:1").ok);
 const jps = load("eng_jps");
