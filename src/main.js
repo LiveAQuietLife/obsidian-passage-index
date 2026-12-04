@@ -106,6 +106,8 @@ const DEFAULTS = {
   // Frontmatter properties giving a note's main passage when its name has none (comma-separated;
   // the first one a note has wins), e.g. "passage, ref".
   passageProperty: "passage",
+  // Index tab: show the Intertexts and Topics sections above the passage groups.
+  showIntertexts: true, showTopics: true,
   // Headings that start a note's Intertexts section (any level; case ignored).
   intertextHeadings: [...INTERTEXT_HEADINGS],
   // Verse pop-up: Ctrl + hover a passage label. The text comes from a translation downloaded
@@ -1750,8 +1752,9 @@ class PassagePane extends ItemView {
 
     this.renderCites(el, file);
     this.renderRabbitTrails(el, file);
-    this.renderIntertexts(el, file);
-    this.renderTopics(el, file, isHidden, groups);
+    // Either section can be turned off in the Pane settings.
+    if (this.plugin.settings.showIntertexts !== false) this.renderIntertexts(el, file);
+    if (this.plugin.settings.showTopics !== false) this.renderTopics(el, file, isHidden, groups);
     // A chip in "This note cites" narrows the passage groups to that chapter (and opens them).
     const cf = this.citeFilter;
     // Dimmed passages (pi-dim-passages) fold into a "Dimmed" section at the end.
@@ -3564,6 +3567,16 @@ class PassageIndexSettings extends PluginSettingTab {
         .addToggle((t) => t.setValue(s.hideChapter)
           .onChange(async (v) => { s.hideChapter = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
     }
+    new Setting(el)
+      .setName("Show Intertexts")
+      .setDesc("Show the Intertexts section in the Index tab. Turning it off only hides the section: your Intertexts lines stay in your notes, and Add intertext… still works from the right-click menu and the command.")
+      .addToggle((t) => t.setValue(s.showIntertexts !== false)
+        .onChange(async (v) => { s.showIntertexts = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
+    new Setting(el)
+      .setName("Show Topics")
+      .setDesc("Show the Topics section in the Index tab. Topic notes still appear in the passage groups, tagged topic.")
+      .addToggle((t) => t.setValue(s.showTopics !== false)
+        .onChange(async (v) => { s.showTopics = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
     new Setting(el)
       .setName("Rabbit trails note")
       .setDesc("Right-click a passage in the pane and choose \"Save as a rabbit trail…\" to note it for later. Each one is a line in this note (made on the first save): the passage, why, and the note you were in. The pane shows the line again in notes that touch that passage, and the Rabbit trails tab lists them all. Delete the line when you're done with it. This note is read even if it's in an excluded folder.")

@@ -257,6 +257,7 @@ Topic notes are notes about a subject rather than a passage. A note counts as a 
 
 - **Group passages by section (pericopes):** groups the note's passages under a translation's section headings (BSB, LEB or TCENT; download one in the Translations tab).
 - **Hide broad matches** and **Hide chapter-only mentions**, with a button in the pane to show them.
+- **Show Intertexts** and **Show Topics:** turn either section of the Index tab off. Your Intertexts lines stay in your notes, **Add intertext…** still works, and topic notes are still tagged *topic* in the passage groups.
 - **Highlight duration** and **Hover previews**.
 - **Rabbit trails note:** where saved rabbit trails go (default `Rabbit trails.md`). It's read even if it's in an excluded folder.
 - **Connections:** which notes count as index notes and are left out of Connections and Also cited with: a frontmatter property and its values (default `type`: `index`, `book`).
