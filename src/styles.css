@@ -394,7 +394,7 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 .passage-index .pi-star-larger { padding: 2px; }
 
 /* Main passage in the pane header: click or Ctrl+hover shows its text. */
-.passage-index .pi-main-ref { cursor: pointer; text-decoration-line: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
+.passage-index .pi-main-ref { cursor: pointer; border-bottom: 1px dotted currentColor; padding-bottom: 1px; }
 .passage-index .pi-main-ref:hover { color: var(--text-accent); }
 /* The trail's list (click the footprints): its notes, × to remove one. */
 .passage-index .pi-trail-icon.clickable { cursor: pointer; }
