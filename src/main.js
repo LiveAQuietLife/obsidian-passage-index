@@ -4,7 +4,7 @@ import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { createReader, format } from "./reader.js";
 import { PassageIndex, sortTopics, INTERTEXT_HEADINGS, intertextLine, addIntertextLine } from "./passage-index.js";
-import { passageText, trimBible, sectionOf, translationInfo, downloadUrl, TRANSLATIONS, LICENSES } from "./bible.js";
+import { passageText, trimBible, sectionOf, translationInfo, downloadUrl, TRANSLATIONS, LICENSES, hasBook, suggestTranslation } from "./bible.js";
 import { BOOKS } from "./books.js";
 import { coverage, alsoCited, verseStar, marks, level } from "./coverage.js";
 import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
@@ -1008,16 +1008,42 @@ class PassageIndexPlugin extends Plugin {
     if (!(await adapter.exists(this.bibleDir()))) await adapter.mkdir(this.bibleDir());
     const json = JSON.stringify(bible);
     await adapter.write(this.biblePath(id), json);
+    (this.bookLists ||= new Map()).set(id, Object.keys(bible.books));
     this.downloadedIds = null;
     if (this.bibleCache?.id === id) this.bibleCache = null;
     if (this.sectionData?.id === id) { this.sectionData = null; this.refreshViews(); }
     return json.length;
   }
 
+  // The book codes in a downloaded translation. Kept in memory; a copy downloaded in an earlier
+  // session is read once to find out (only when the pop-up needs it). [] if not downloaded.
+  async bookList(id) {
+    this.bookLists ||= new Map();
+    if (!this.bookLists.has(id)) {
+      const bible = this.bibleCache?.id === id ? this.bibleCache.bible : await (async () => {
+        const path = this.biblePath(id);
+        if (!(await this.app.vault.adapter.exists(path))) return null;
+        return JSON.parse(await this.app.vault.adapter.read(path));
+      })().catch(() => null);
+      this.bookLists.set(id, bible ? Object.keys(bible.books || {}) : []);
+    }
+    return this.bookLists.get(id);
+  }
+
+  // Downloaded translations (other than `except`) that have this book, in catalog order.
+  async translationsWith(code, except) {
+    const out = [];
+    for (const id of await this.downloadedBibles()) {
+      if (id !== except && hasBook(await this.bookList(id), code)) out.push(id);
+    }
+    return out;
+  }
+
   async deleteBible(id) {
     if (!VALID_ID.test(id || "")) return;
     const path = this.biblePath(id);
     if (await this.app.vault.adapter.exists(path)) await this.app.vault.adapter.remove(path);
+    this.bookLists?.delete(id);
     this.downloadedIds = null;
     if (this.bibleCache?.id === id) this.bibleCache = null;
     if (this.sectionData?.id === id) { this.sectionData = null; this.refreshViews(); }
@@ -2154,7 +2180,12 @@ ${was}` : `Section: ${b.s.title}`);
       return;
     }
     const t = passageText(bible, g.ref);
-    if (!t.ok) { body.setText(t.note); this.placeVerse(pop, label); return; }
+    if (!t.ok) {
+      body.setText(t.note);
+      if (t.missingBook && t.code) await this.missingBookHint(body, pop, label, g, id, t.code);
+      this.placeVerse(pop, label);
+      return;
+    }
     body.removeClass("pi-verse-note");
 
     // Poetry (any verse with line breaks) gets one block per verse; prose flows as a paragraph.
@@ -2177,6 +2208,39 @@ ${was}` : `Section: ${b.s.title}`);
     });
     if (t.more) body.createDiv({ cls: "pi-verse-more", text: `… ${t.more} more verse${t.more > 1 ? "s" : ""}` });
     this.placeVerse(pop, label);
+  }
+
+  // The pop-up's translation lacks the book: point to a downloaded one that has it (switching
+  // shows it in this pop-up only; the default stays), or else offer one to download.
+  async missingBookHint(body, pop, label, g, id, code) {
+    const have = await this.plugin.translationsWith(code, id);
+    if (this.versePop?.el !== pop) return;
+    const hint = body.createDiv({ cls: "pi-verse-hint" });
+    if (have.length) {
+      hint.appendText(have.length === 1 ? "It's in the " : "It's in: ");
+      have.forEach((other, i) => {
+        if (i) hint.appendText(", ");
+        const a = hint.createEl("a", { text: translationInfo(other).short, href: "#",
+          attr: { "aria-label": `Show it in the ${translationInfo(other).name}` } });
+        a.addEventListener("click", (evt) => { evt.preventDefault(); evt.stopPropagation(); this.showVerse(label, g, other, true); });
+      });
+      hint.appendText(".");
+      return;
+    }
+    const sug = suggestTranslation(code);
+    if (!sug || sug === id) { hint.remove(); return; }
+    const info = translationInfo(sug);
+    hint.appendText(`The ${info.short} (${info.name}) has it.`);
+    const btn = hint.createEl("button", { cls: "pi-verse-download", text: `Download the ${info.short}` });
+    btn.addEventListener("click", async (evt) => {
+      evt.stopPropagation();
+      btn.disabled = true;
+      btn.setText("Downloading…");
+      const ok = await this.plugin.downloadBible(sug);
+      if (this.versePop?.el !== pop) return;
+      if (ok) this.showVerse(label, g, sug, true);
+      else { btn.disabled = false; btn.setText("Try again"); }
+    });
   }
 
   // Beside the pane (to its left in the right sidebar), level with the label, kept on screen.

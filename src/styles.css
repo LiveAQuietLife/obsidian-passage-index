@@ -119,6 +119,8 @@
 .pi-verse-add { color: var(--text-faint); padding: 1px 3px; }
 .pi-verse-add svg { width: 12px; height: 12px; }
 .pi-verse-download { display: block; margin-top: 6px; font-style: normal; }
+.pi-verse-hint { margin-top: 6px; color: var(--text-muted); }
+.pi-verse-hint a { color: var(--text-accent); font-style: normal; }
 .pi-verse-num { font-size: 0.7em; color: var(--text-faint); margin-right: 2px; }
 .pi-verse-text.is-poetry .pi-verse { display: block; margin-bottom: 4px; }
 .pi-verse-note, .pi-verse-missing, .pi-verse-more { color: var(--text-faint); font-style: italic; }

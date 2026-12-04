@@ -178,9 +178,12 @@ function sectionOf(bible, ref) {
 //   - a long range stops after `maxVerses`, with more = the number not shown.
 function passageText(bible, ref, { chapterVerses = 3, maxVerses = 12 } = {}) {
   const label = bible.short || bible.id;
-  const code = ref.book >= 1 && ref.book <= 66 ? USFM[ref.book - 1] : EXTRA_USFM[ref.book];
+  const code = bookCode(ref);
   const chapters = code && (bible.books[code] || bible.books[ALT_USFM[code]]);
-  if (!chapters) return { ok: false, verses: [], more: 0, note: `The ${label} doesn't include this book.` };
+  if (!chapters) {
+    const note = code ? `The ${label} doesn't include this book.` : "None of the translations Passage Index can download has this book.";
+    return { ok: false, verses: [], more: 0, note, missingBook: true, code };
+  }
 
   const verses = [];
   let total = 0;
@@ -209,4 +212,20 @@ function passageText(bible, ref, { chapterVerses = 3, maxVerses = 12 } = {}) {
   return { ok: true, verses, more: total - verses.length, note: "" };
 }
 
-export { USFM, TRANSLATIONS, LICENSES, translationInfo, downloadUrl, verseText, trimBible, passageText, sectionOf };
+// The USFM code for a reference's book, or null when no translation has it (1 Enoch, Jubilees…).
+function bookCode(ref) {
+  return (ref.book >= 1 && ref.book <= 66 ? USFM[ref.book - 1] : EXTRA_USFM[ref.book]) || null;
+}
+// Does a list of book codes (a translation's) include this book? Greek Esther/Daniel count.
+function hasBook(codes, code) {
+  return !!code && (codes.includes(code) || (!!ALT_USFM[code] && codes.includes(ALT_USFM[code])));
+}
+// A translation to suggest downloading for a book none of the downloaded ones has.
+// ASVBT (eng_abt) has every book in EXTRA_USFM (checked 2026-12-04: the Apocrypha, 2 Esdras and
+// the Psalms of Solomon) as well as the whole Bible; BSB for the Bible's own books.
+function suggestTranslation(code) {
+  if (!code) return null;
+  return USFM.includes(code) ? "BSB" : "eng_abt";
+}
+
+export { bookCode, hasBook, suggestTranslation, USFM, TRANSLATIONS, LICENSES, translationInfo, downloadUrl, verseText, trimBible, passageText, sectionOf };
