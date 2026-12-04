@@ -982,16 +982,8 @@ class PassageIndexPlugin extends Plugin {
     try {
       const res = await requestUrl({ url: downloadUrl(id) });
       notice.setMessage(`Passage Index: preparing the ${info.short}…`);
-      const bible = trimBible(res.json, info.short);
-      if (!Object.keys(bible.books).length) throw new Error("the download has no books");
-      const adapter = this.app.vault.adapter;
-      if (!(await adapter.exists(this.bibleDir()))) await adapter.mkdir(this.bibleDir());
-      const json = JSON.stringify(bible);
-      await adapter.write(this.biblePath(id), json);
-      this.downloadedIds = null;
-      if (this.bibleCache?.id === id) this.bibleCache = null;
-      if (this.sectionData?.id === id) { this.sectionData = null; this.refreshViews(); }
-      notice.setMessage(`Passage Index: the ${info.short} is ready (${(json.length / 1e6).toFixed(1)} MB).`);
+      const size = await this.storeBible(id, res.json, info.short);
+      notice.setMessage(`Passage Index: the ${info.short} is ready (${(size / 1e6).toFixed(1)} MB).`);
       window.setTimeout(() => notice.hide(), 4000);
       return true;
     } catch (e) {
@@ -1003,6 +995,23 @@ class PassageIndexPlugin extends Plugin {
     } finally {
       this.downloading.delete(id);
     }
+  }
+
+  // Trim a complete.json from the API and save it as the hidden copy (bibles/<id>.json) that
+  // the pop-up, the pane's passage text and sections read. Used by downloadBible and by the
+  // Bible wizard, which already has the download in hand. Returns the size written; throws.
+  async storeBible(id, complete, short) {
+    if (!VALID_ID.test(id || "")) throw new Error(`"${id}" isn't a valid translation id.`);
+    const bible = trimBible(complete, short);
+    if (!Object.keys(bible.books).length) throw new Error("the download has no books");
+    const adapter = this.app.vault.adapter;
+    if (!(await adapter.exists(this.bibleDir()))) await adapter.mkdir(this.bibleDir());
+    const json = JSON.stringify(bible);
+    await adapter.write(this.biblePath(id), json);
+    this.downloadedIds = null;
+    if (this.bibleCache?.id === id) this.bibleCache = null;
+    if (this.sectionData?.id === id) { this.sectionData = null; this.refreshViews(); }
+    return json.length;
   }
 
   async deleteBible(id) {
@@ -1081,10 +1090,13 @@ class PassageIndexPlugin extends Plugin {
   async regenerateBible(entry) {
     const notice = new Notice(`Passage Index: downloading the ${entry.short}…`, 0);
     try {
-      const plan = planBible(await this.fetchComplete(entry.id), entry.options, entry.short, entry.name);
+      const complete = await this.fetchComplete(entry.id);
+      const plan = planBible(complete, entry.options, entry.short, entry.name);
       const n = await this.writeBible(plan, { ...entry, chapters: plan.chapters, created: localDate() },
         (d, t) => notice.setMessage(`Passage Index: writing the ${entry.short}… ${d} of ${t}`));
-      notice.setMessage(`Passage Index: the ${entry.short} was regenerated (${n} notes).`);
+      // The same download refreshes the hidden copy for the verse pop-up.
+      const copied = await this.storeBible(entry.id, complete, entry.short).then(() => true, (e) => { console.error("Passage Index: couldn't save the pop-up copy:", e); return false; });
+      notice.setMessage(`Passage Index: the ${entry.short} was regenerated (${n} notes)${copied ? " and is ready for the verse pop-up" : ""}.`);
     } catch (e) {
       console.error("Passage Index: regenerate failed:", e);
       notice.setMessage(`Passage Index: couldn't regenerate the ${entry.short}. ${e.message || ""}`);
@@ -3015,7 +3027,14 @@ class BibleWizard extends Modal {
     }
     cancel.remove();
     const done = n === plan.files.length;
-    text.setText(done ? `Done: ${n.toLocaleString()} notes in ${plan.base}.` : `Stopped after ${n.toLocaleString()} notes. Run the wizard again to finish (it replaces what's there).`);
+    // Also save the hidden copy for the verse pop-up from the same download (no second download),
+    // so a Bible added here is ready in the Translations tab too.
+    let copied = false;
+    if (n && st.complete && st.completeId === st.id) {
+      copied = await this.plugin.storeBible(st.id, st.complete, info.short).then(() => true, (e) => { console.error("Passage Index: couldn't save the pop-up copy:", e); return false; });
+    }
+    text.setText((done ? `Done: ${n.toLocaleString()} notes in ${plan.base}.` : `Stopped after ${n.toLocaleString()} notes. Run the wizard again to finish (it replaces what's there).`) +
+      (copied ? ` The ${info.short} is also ready for the verse pop-up (Translations tab).` : ""));
     this.onDone?.();
     new Setting(progress)
       .addButton((b) => b.setButtonText("Close").onClick(() => this.close()))
