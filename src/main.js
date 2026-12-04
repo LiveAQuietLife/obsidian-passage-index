@@ -10,6 +10,7 @@ import { coverage, alsoCited, verseStar, marks, level } from "./coverage.js";
 import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
 import { addRelatedLink, RELATED_HEAD } from "./related.js";
 import { DIM_KEY, MUTE_KEY, PDIM_KEY, parseDimEntry, dimEntry, dimList, isMuteOn } from "./dim.js";
+import { foldGroup, foldText } from "./fold.js";
 
 // Verse numbers in Bible chapter notes, Live Preview. The notes keep "###### 3" lines (so
 // [[Genesis 1#3]] links work); in a note whose frontmatter has `bible-chapter`, PI hides each
@@ -108,6 +109,9 @@ const DEFAULTS = {
   passageProperty: "passage",
   // Index tab: show the Intertexts and Topics sections above the passage groups.
   showIntertexts: true, showTopics: true,
+  // Index tab: in groups other than the note's own passage, list only the notes about that
+  // passage; the others fold into "N more notes cite it — show" (fold.js).
+  aboutOnly: true,
   // Headings that start a note's Intertexts section (any level; case ignored).
   intertextHeadings: [...INTERTEXT_HEADINGS],
   // Verse pop-up: Ctrl + hover a passage label. The text comes from a translation downloaded
@@ -1887,8 +1891,20 @@ class PassagePane extends ItemView {
       });
 
       const list = det.createDiv({ cls: "pi-list" });
-      for (const n of g.notes) this.renderNote(list, n, file, g);
-      for (const n of dimmed) this.renderNote(list, n, file, g, why.get(n));
+      // About-only (setting): other passages' groups list their about notes; the rest fold.
+      const ukey = file.path + "|" + g.key;
+      const foldOpts = { on: this.plugin.settings.aboutOnly !== false, isMain: g.isMain };
+      const f = foldGroup(g.notes, dimmed, { ...foldOpts, open: !!this.unfolded?.has(ukey) });
+      for (const n of f.shown) this.renderNote(list, n, file, g);
+      for (const n of f.shownDimmed) this.renderNote(list, n, file, g, why.get(n));
+      if (f.folded) {
+        const more = list.createDiv({ cls: "pi-none pi-broad pi-fold", text: foldText(f.folded, f.foldedDimmed),
+          attr: { "aria-label": "These notes cite this passage. They're also listed in the pane of the note about it." } });
+        more.addEventListener("click", () => { (this.unfolded ||= new Set()).add(ukey); this.render(); });
+      } else if (this.unfolded?.has(ukey) && foldGroup(g.notes, dimmed, foldOpts).folded) {
+        const less = list.createDiv({ cls: "pi-none pi-broad pi-fold", text: "show fewer" });
+        less.addEventListener("click", () => { this.unfolded.delete(ukey); this.render(); });
+      }
       if (!g.notes.length && !dimmed.length) {
         const none = list.createDiv({ cls: "pi-none" });
         // The note being read is already the note on this passage: nothing to start.
@@ -3650,6 +3666,11 @@ class PassageIndexSettings extends PluginSettingTab {
         .addToggle((t) => t.setValue(s.hideChapter)
           .onChange(async (v) => { s.hideChapter = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
     }
+    new Setting(el)
+      .setName("Other passages: only notes about them")
+      .setDesc("In each passage group except the note's own passage, list only the notes about that passage (tagged about). The notes that just cite it fold into a line, \"2 more notes cite it — show\"; they're also listed in the about note's own pane. A group with no about note lists everything.")
+      .addToggle((t) => t.setValue(s.aboutOnly !== false)
+        .onChange(async (v) => { s.aboutOnly = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
     new Setting(el)
       .setName("Show Intertexts")
       .setDesc("Show the Intertexts section in the Index tab. Turning it off only hides the section: your Intertexts lines stay in your notes, and Add intertext… still works from the right-click menu and the command.")

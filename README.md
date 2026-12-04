@@ -39,6 +39,7 @@ The pane has four tabs: **Index**, **Map**, **Rabbit trails** and **Gaps**. The 
 - One group per passage the note cites. The main passage comes first, the others follow in canonical order, each with a note count.
 - Within a group, notes **about** the passage (their own main passage overlaps it) come first, then the others by how their reference fits the passage: **same verse** (or *same passage*, *same chapter*: it cites exactly this reference), **inside** (part of it), **contains** (a wider passage that includes it), **overlaps**, then **chapter** (only the chapter is mentioned). These describe the references, not the wording: *same verse* doesn't mean the note quotes it. Point at a tag to read it as a sentence (*Cites Daniel 7:9–14, which includes Daniel 7:13*).
 - Each result shows the folder and the line with the reference highlighted.
+- **Only notes about other passages.** In every group except the note's own passage, only the notes **about** that passage are listed; the notes that just cite it fold into one line (*2 more notes cite it — show*). Click it to list them all (and **show fewer** to fold them again). They're also listed in the about note's own pane, where they belong. A group with no about note lists everything. Turn this off in the Pane settings (**Other passages: only notes about them**).
 - A note the one you're reading already links to is tagged **linked**, and its name is dimmed.
 - **This note cites**, above the groups, has one chip per chapter the note cites (*Dan 7*, *Zech 12*, *Matt 24*…). Click a chip to show only the groups in that chapter; click it again, or **show all**, for every group.
 - **Click** a result to open it in a new tab with the cursor on that line. The reference is briefly highlighted.
@@ -268,6 +269,7 @@ Topic notes are notes about a subject rather than a passage. A note counts as a 
 
 - **Group passages by section (pericopes):** groups the note's passages under a translation's section headings (BSB, LEB or TCENT; download one in the Translations tab).
 - **Hide broad matches** and **Hide chapter-only mentions**, with a button in the pane to show them.
+- **Other passages: only notes about them:** see *Index*. On by default.
 - **Show Intertexts** and **Show Topics:** turn either section of the Index tab off. Your Intertexts lines stay in your notes, **Add intertext…** still works, and topic notes are still tagged *topic* in the passage groups.
 - **Highlight duration** and **Hover previews**.
 - **Rabbit trails note:** where saved rabbit trails go (default `Rabbit trails.md`). It's read even if it's in an excluded folder.
