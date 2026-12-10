@@ -247,6 +247,8 @@ Verses your notes cite that have no note of their own: a list of what you might 
 
 Hold **Ctrl** (Cmd on a Mac) and point at a passage in the pane to read the verses. (To read the note's own passage, click it at the top of the pane: it opens in the pane itself.) The pop-up uses a hidden copy of a translation that Passage Index downloads once (see *Translations*). With more than one downloaded, switch between them in the pop-up.
 
+If the translation doesn't have the book (the Psalms of Solomon or the Apocrypha in most Bibles), the pop-up says which one does. A link shows the passage from a translation you've downloaded, in that pop-up only (your default stays). If none of yours has it, the pop-up names one that does, with a **Download** button. For books no downloadable translation has (1 Enoch, Jubilees), it says so.
+
 ![The verse pop-up showing Daniel 7:13 in the BSB](images/verse-popup.jpg)
 
 The small arrow beside the reference in the pop-up opens the passage in Logos, Bible Gateway, Blue Letter Bible or STEP Bible. With one of them turned on, it goes straight there; with several, it shows a menu.
