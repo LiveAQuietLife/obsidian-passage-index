@@ -256,6 +256,7 @@ The small arrow beside the reference in the pop-up opens the passage in Logos, B
 ### Index
 
 - **Excluded folders:** notes here are never indexed.
+- **Also skip Obsidian's excluded files** (on by default): notes matched by Obsidian's own *Excluded files* list (Settings → Files and links) aren't indexed either, so a folder you've already hidden from search, such as daily prayers, doesn't fill the pane and Gaps. Changes to Obsidian's list are picked up as you make them. Turn this off to index those notes anyway.
 - **Not references:** phrases that look like passages but aren't, such as a book title you cite (`Mark 1–8`).
 - **Ignore property:** a frontmatter property listing references a note cites only in passing, e.g. `pi-ignore: [Acts 11:28]`. The note gets no group for them and won't appear under them elsewhere. The command **Ignore (or stop ignoring) the reference at the cursor in this note** edits it for you.
 - **Main passage property:** the frontmatter property giving a note's main passage when its name has none (default `passage`). If your notes already use another, such as `ref`, enter it; several names, comma-separated, are tried in order. The command **Set main passage of this note…** writes it for you.

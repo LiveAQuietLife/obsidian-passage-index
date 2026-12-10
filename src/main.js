@@ -11,6 +11,7 @@ import { planBible, DEFAULT_OPTIONS as WIZARD_DEFAULTS } from "./wizard.js";
 import { addRelatedLink, RELATED_HEAD } from "./related.js";
 import { DIM_KEY, MUTE_KEY, PDIM_KEY, parseDimEntry, dimEntry, dimList, isMuteOn } from "./dim.js";
 import { foldGroup, foldText } from "./fold.js";
+import { ignoreMatcher } from "./ignore.js";
 
 // Verse numbers in Bible chapter notes, Live Preview. The notes keep "###### 3" lines (so
 // [[Genesis 1#3]] links work); in a note whose frontmatter has `bible-chapter`, PI hides each
@@ -97,7 +98,10 @@ const lo = (r) => r.c1 * 1000 + (r.v1 ?? 0);
 const hi = (r) => r.c2 * 1000 + (r.v2 ?? 999);
 const covers = (outer, r) => outer.book === r.book && lo(outer) <= lo(r) && hi(r) <= hi(outer);
 const DEFAULTS = {
-  excludedFolders: [], flashSeconds: 3, ignorePhrases: [], hideBroad: true, hideChapter: true, broadChapters: 2,
+  excludedFolders: [],
+  // Also skip what Obsidian's own "Excluded files" list (Files and links) matches (ignore.js).
+  obsidianExcluded: true,
+  flashSeconds: 3, ignorePhrases: [], hideBroad: true, hideChapter: true, broadChapters: 2,
   // A topic note: frontmatter `topicProperty` has one of `topicValues`, or the note is in one of `topicFolders`.
   topicProperty: "type", topicValues: ["topic"], topicFolders: [],
   // Hub notes (a book's index): left out of the verse star, since they gather other notes' references.
@@ -288,6 +292,8 @@ class PassageIndexPlugin extends Plugin {
         if (this.history) this.history.list = this.history.list.map((p) => (p === oldPath ? f.path : p));
         if (this.rabbitPath() === oldPath) { this.settings.rabbitTrails = f.path; this.saveSettings(); }
       }));
+      // Obsidian's Excluded files (an undocumented event, Obsidian 1.x; harmless if never fired).
+      this.registerEvent(this.app.vault.on("config-changed", (key) => { if (key === "userIgnoreFilters") this.ignoreFiltersChanged(); }));
       this.buildIndex();
       this.syncSearchExclusions().catch((e) => console.warn("Passage Index: couldn't update Excluded files:", e));
     });
@@ -335,11 +341,51 @@ class PassageIndexPlugin extends Plugin {
     return !!this.excludedBy(path);
   }
 
-  // The excluded folder a path is in (as written in settings), or undefined. The rabbit-trails
-  // note is always read, wherever it is (it's chosen in settings; e.g. a support folder).
+  // Why a path isn't indexed: { entry, obsidian } with the entry as written (an excluded folder,
+  // or with obsidian: true an entry of Obsidian's Excluded files), or undefined. The
+  // rabbit-trails note is always read, wherever it is (it's chosen in settings; e.g. a support folder).
   excludedBy(path) {
     if (path === this.rabbitPath()) return undefined;
+    const own = this.ownExcludedBy(path);
+    if (own) return { entry: own, obsidian: false };
+    const ob = this.settings.obsidianExcluded ? this.obsidianIgnore()(path) : undefined;
+    return ob ? { entry: ob, obsidian: true } : undefined;
+  }
+
+  // The folder in Passage Index's own Excluded folders that a path is in, or undefined.
+  ownExcludedBy(path) {
     return this.settings.excludedFolders.find((f) => f && (path === f || path.startsWith(f.replace(/\/$/, "") + "/")));
+  }
+
+  // A matcher for Obsidian's Excluded files, rebuilt only when that list changes.
+  obsidianIgnore() {
+    const filters = typeof this.app.vault.getConfig === "function" ? this.app.vault.getConfig("userIgnoreFilters") : undefined;
+    const key = JSON.stringify(filters ?? null);
+    if (this.ignoreKey !== key) { this.ignoreKey = key; this.ignoreTest = ignoreMatcher(filters); }
+    return this.ignoreTest;
+  }
+
+  // Obsidian's Excluded files changed (by the user, or by "Keep Bibles out of search"): after a
+  // pause, drop the notes now excluded and read the ones no longer excluded. No full rebuild.
+  ignoreFiltersChanged() {
+    if (!this.settings.obsidianExcluded) return;
+    window.clearTimeout(this.ignoreTimer);
+    this.ignoreTimer = window.setTimeout(() => this.reconcileExcluded(), 2000);
+  }
+  async reconcileExcluded() {
+    if (!this.ready) { this.ignoreFiltersChanged(); return; } // a build is running; try again after it
+    let dropped = 0, added = 0;
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      const out = this.isExcluded(f.path), has = this.index.files.has(f.path);
+      if (out && has) { this.index.remove(f.path); dropped++; }
+      else if (!out && !has) {
+        try { await this.indexFile(f); added++; } catch (e) { console.warn(`Passage Index: couldn't index ${f.path}:`, e); }
+      }
+    }
+    if (!dropped && !added) return;
+    this.refreshViews();
+    const parts = [dropped && `${plural(dropped, "note")} left out`, added && `${plural(added, "note")} added`].filter(Boolean);
+    new Notice(`Passage Index: Obsidian's Excluded files changed, ${parts.join(", ")}.`, 5000);
   }
 
   // Open Passage Index's settings at one of its tabs ("index", "verse", …).
@@ -1080,7 +1126,9 @@ class PassageIndexPlugin extends Plugin {
   // onProgress(done, total); stops early if shouldStop() returns true. Returns notes written.
   async writeBible(plan, entry, onProgress, shouldStop) {
     const s = this.settings;
-    if (!this.isExcluded(plan.base + "/x.md")) { s.excludedFolders.push(plan.base); await this.saveSettings(); }
+    // Passage Index's own list, even when Obsidian's Excluded files already has the folder:
+    // turning off "Keep Bibles out of search" takes it out of Obsidian's list.
+    if (!this.ownExcludedBy(plan.base + "/x.md")) { s.excludedFolders.push(plan.base); await this.saveSettings(); }
     const vault = this.app.vault;
     for (const dir of plan.folders) {
       const p = normalizePath(dir);
@@ -1724,7 +1772,7 @@ class PassagePane extends ItemView {
     // A note in an excluded folder isn't read at all, so "no references" would mislead.
     const excludedBy = this.plugin.excludedBy(file.path);
     if (excludedBy || !main.length) titleRow.createDiv({ cls: "pi-title", text: file.basename });
-    if (excludedBy) head.createDiv({ cls: "pi-sub", text: `In an excluded folder (${excludedBy})` });
+    if (excludedBy) head.createDiv({ cls: "pi-sub", text: excludedBy.obsidian ? `In Obsidian's Excluded files (${excludedBy.entry})` : `In an excluded folder (${excludedBy.entry})` });
     else if (main.length) {
       // The main passage is the title (big and bold), the note's name small under it. Click the
       // passage to read it in the pane; Ctrl+hover still shows the pop-up.
@@ -1774,8 +1822,10 @@ class PassagePane extends ItemView {
 
     if (excludedBy) {
       const msg = el.createDiv({ cls: "pi-empty" });
-      msg.appendText(`This note is in an excluded folder (${excludedBy}), so Passage Index doesn't read it, and it doesn't appear in other notes' results. `);
-      const link = msg.createEl("a", { text: "Change excluded folders", href: "#" });
+      msg.appendText(excludedBy.obsidian
+        ? `This note matches ${excludedBy.entry} in Obsidian's Excluded files (Settings → Files and links), so Passage Index doesn't read it, and it doesn't appear in other notes' results. `
+        : `This note is in an excluded folder (${excludedBy.entry}), so Passage Index doesn't read it, and it doesn't appear in other notes' results. `);
+      const link = msg.createEl("a", { text: excludedBy.obsidian ? "Passage Index settings" : "Change excluded folders", href: "#" });
       link.addEventListener("click", (evt) => { evt.preventDefault(); this.plugin.openSettings("index"); });
       return;
     }
@@ -3590,7 +3640,7 @@ class PassageIndexSettings extends PluginSettingTab {
       text: "Changes on this tab take effect when you close settings: Passage Index re-reads your notes then, and tells you when it's done." });
     new Setting(el)
       .setName("Excluded folders")
-      .setDesc("One folder per line; folders inside them are excluded too. Notes here are never indexed. Bibles you add from the Bible tab are listed here for you. If you keep Bible text from somewhere else (another plugin, an imported Bible), add its folder, or every verse in it will crowd the pane.")
+      .setDesc("Passage Index's own list. One folder per line; folders inside them are excluded too. Notes here are never indexed. Bibles you add from the Bible tab are listed here for you. If you keep Bible text from somewhere else (another plugin, an imported Bible), add its folder, or every verse in it will crowd the pane.")
       .addTextArea((t) => {
         t.setValue(this.plugin.settings.excludedFolders.join("\n"));
         t.inputEl.rows = 6;
@@ -3600,6 +3650,18 @@ class PassageIndexSettings extends PluginSettingTab {
           changed();
         });
       });
+    const obList = (this.app.vault.getConfig?.("userIgnoreFilters") || []).filter((f) => typeof f === "string" && f.trim());
+    new Setting(el)
+      .setName("Also skip Obsidian's excluded files")
+      .setDesc(createFragment((d) => {
+        d.appendText("Notes that Obsidian's Excluded files list (Settings → Files and links) matches are not indexed either. ");
+        d.appendText(obList.length
+          ? `That list has ${obList.length} ${obList.length === 1 ? "entry" : "entries"} now: ${obList.slice(0, 6).join(", ")}${obList.length > 6 ? ", …" : ""}. `
+          : "That list is empty now. ");
+        d.appendText("Changes to it are picked up on their own.");
+      }))
+      .addToggle((t) => t.setValue(this.plugin.settings.obsidianExcluded !== false)
+        .onChange(async (v) => { this.plugin.settings.obsidianExcluded = v; await this.plugin.saveSettings(); changed(); }));
     new Setting(el)
       .setName("Not references")
       .setDesc("One phrase per line. Text that looks like a passage but isn't one, such as the title of a book you cite: for Mathews, Genesis 1–11:26, add \"Genesis 1–11:26\". Hyphens and dashes match each other; case is ignored.")
