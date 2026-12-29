@@ -281,6 +281,9 @@ class PassageIndexPlugin extends Plugin {
     this.addSettingTab(this.settingTab);
 
     this.app.workspace.onLayoutReady(() => {
+      // Pop-out windows restored with the layout (opened before window-open was heard).
+      this.app.workspace.iterateAllLeaves((leaf) => { const b = leaf.view?.containerEl?.doc?.body; if (b) this.verseBodies.add(b); });
+      this.applyVerseStyle();
       // Listen for changes first, so a slow or failed build never leaves the index frozen.
       this.registerEvent(this.app.vault.on("modify", (f) => this.queue(f)));
       this.registerEvent(this.app.vault.on("create", (f) => this.queue(f)));
@@ -303,8 +306,11 @@ class PassageIndexPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("file-open", () => this.refreshViews()));
     // Verse-number style for wizard chapter notes, as a class on <body> (styles.css), also in
     // pop-out windows.
+    // Every window's <body> is remembered, so a settings change and unloading reach pop-outs (bug 6).
+    this.verseBodies = new Set([document.body]);
     this.applyVerseStyle();
-    this.registerEvent(this.app.workspace.on("window-open", (_w, win) => this.applyVerseStyle(win.document.body)));
+    this.registerEvent(this.app.workspace.on("window-open", (_w, win) => { this.verseBodies.add(win.document.body); this.applyVerseStyle(); }));
+    this.registerEvent(this.app.workspace.on("window-close", (_w, win) => this.verseBodies.delete(win.document.body)));
     // Wizard Bible notes open in reading view (setting). Only when a note is opened, so
     // switching to editing yourself sticks until you open another chapter.
     this.registerEvent(this.app.workspace.on("file-open", (file) => this.openBibleInReading(file)));
@@ -323,15 +329,21 @@ class PassageIndexPlugin extends Plugin {
 
   // "margin" / "inline" add body.pi-verses-margin / body.pi-verses-inline; "heading" adds
   // nothing, leaving verse headings to the theme. A theme can target these classes too.
-  applyVerseStyle(body = document.body) {
+  applyVerseStyle() {
     const v = this.settings.verseNumbers;
-    body.toggleClass("pi-verses-margin", v === "margin");
-    body.toggleClass("pi-verses-inline", v === "inline");
+    for (const body of this.verseBodies) {
+      body.toggleClass("pi-verses-margin", v === "margin");
+      body.toggleClass("pi-verses-inline", v === "inline");
+    }
   }
 
   onunload() {
-    document.body.removeClass("pi-verses-margin", "pi-verses-inline");
+    for (const body of this.verseBodies || []) body.removeClass("pi-verses-margin", "pi-verses-inline");
     for (const t of this.pending.values()) window.clearTimeout(t);
+    window.clearTimeout(this.ignoreTimer);
+    window.clearTimeout(this.flashTimer);
+    // Stop a build still running (it checks buildGen before each note).
+    this.buildGen = (this.buildGen || 0) + 1;
     // An open wizard belongs to this copy of the plugin; after a reload its settings would be
     // stale (2026-10-30: a Bible written during a reload was dropped from the list). Close it.
     this.openWizard?.close();
@@ -1712,27 +1724,52 @@ class PassagePane extends ItemView {
   async onOpen() {
     // Verse pop-up: Ctrl pressed while already over a passage label shows it; Esc closes it.
     const isMod = (evt) => evt.key === "Control" || evt.key === "Meta";
-    this.registerDomEvent(window, "keydown", (evt) => {
-      if (evt.key === "Escape") this.hideVerse();
-      else if (isMod(evt) && this.plugin.settings.versePopup && this.verseHover && !this.versePop) {
-        this.showVerse(this.verseHover.label, this.verseHover.g);
-      }
-    });
-    // Optional: releasing Ctrl closes the pop-up, unless the pointer is on it (reading, scrolling).
-    this.registerDomEvent(window, "keyup", (evt) => {
-      const p = this.versePop;
-      if (isMod(evt) && p && this.plugin.settings.closeOnCtrlRelease && !this.verseMenuOpen && !p.el.matches(":hover")) this.hideVerse();
-    });
+    // Keys and outside clicks are heard on the window the pane is in, which may be a pop-out
+    // window (bug 6); they move with the pane when it's dragged to another window.
+    this.winHandlers = {
+      keydown: (evt) => {
+        if (evt.key === "Escape") this.hideVerse();
+        else if (isMod(evt) && this.plugin.settings.versePopup && this.verseHover && !this.versePop) {
+          this.showVerse(this.verseHover.label, this.verseHover.g);
+        }
+      },
+      // Optional: releasing Ctrl closes the pop-up, unless the pointer is on it (reading, scrolling).
+      keyup: (evt) => {
+        const p = this.versePop;
+        if (isMod(evt) && p && this.plugin.settings.closeOnCtrlRelease && !this.verseMenuOpen && !p.el.matches(":hover")) this.hideVerse();
+      },
+      // A click anywhere outside the pop-up (and its menu) closes it.
+      mousedown: (evt) => {
+        const p = this.versePop;
+        // The header's main passage toggles the pop-up on click, so leave that click to it.
+        if (p && !this.verseMenuOpen && !p.el.contains(evt.target) && !(p.label.matches(".pi-main-ref") && p.label.contains(evt.target))) this.hideVerse();
+      },
+    };
+    this.bindWindow(this.containerEl.win || window);
+    if (typeof this.containerEl.onWindowMigrated === "function") {
+      this.register(this.containerEl.onWindowMigrated((win) => { this.hideVerse(); this.bindWindow(win); }));
+    }
     this.registerDomEvent(this.contentEl, "scroll", () => this.hideVerse(), { capture: true });
-    // A click anywhere outside the pop-up (and its menu) closes it.
-    this.registerDomEvent(document, "mousedown", (evt) => {
-      const p = this.versePop;
-      // The header's main passage toggles the pop-up on click, so leave that click to it.
-      if (p && !this.verseMenuOpen && !p.el.contains(evt.target) && !(p.label.matches(".pi-main-ref") && p.label.contains(evt.target))) this.hideVerse();
-    });
     this.render();
   }
-  async onClose() { this.hideVerse(); }
+  async onClose() { this.hideVerse(); this.bindWindow(null); }
+
+  // Move the key and click listeners to `win` (null: just remove them).
+  bindWindow(win) {
+    const h = this.winHandlers;
+    if (!h || this.keyWin === win) return;
+    if (this.keyWin) {
+      this.keyWin.removeEventListener("keydown", h.keydown);
+      this.keyWin.removeEventListener("keyup", h.keyup);
+      this.keyWin.document.removeEventListener("mousedown", h.mousedown);
+    }
+    this.keyWin = win;
+    if (win) {
+      win.addEventListener("keydown", h.keydown);
+      win.addEventListener("keyup", h.keyup);
+      win.document.addEventListener("mousedown", h.mousedown);
+    }
+  }
 
   // The Map's starting point for a note: its main passage's book (or the book it cites first).
   // Only when the note changes, so the Map keeps its place while you stay on one note.
