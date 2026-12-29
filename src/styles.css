@@ -299,26 +299,6 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 /* Usage tags (pop-up, sections) in the Translations tab. */
 .setting-item-name .pi-tag { margin-left: 6px; font-size: var(--font-ui-smaller); padding: 0 5px; border-radius: 6px; background: var(--background-modifier-border); color: var(--text-muted); }
 
-/* Trail (under the pane's title): Revelation 1v7-8 › Rider on the Clouds Motif › Psalms 68:4 */
-.passage-index .pi-trail {
-  display: flex; align-items: flex-start; gap: 4px; margin-top: 8px; padding: 3px 4px 3px 6px;
-  border: 1px solid hsla(var(--interactive-accent-hsl), 0.25); border-radius: var(--radius-m);
-  background: hsla(var(--interactive-accent-hsl), 0.06); font-size: var(--font-ui-smaller);
-}
-.passage-index .pi-trail-icon { display: flex; align-items: center; padding-top: 2px; color: var(--text-accent); opacity: 0.8; flex-shrink: 0; }
-.passage-index .pi-trail-icon svg { width: 13px; height: 13px; }
-.passage-index .pi-trail-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; min-width: 0; flex: 1 1 auto; }
-.passage-index .pi-crumb {
-  max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 0 4px; border-radius: var(--radius-s); color: var(--text-accent); font-style: italic; cursor: pointer;
-}
-.passage-index .pi-crumb:hover { color: var(--text-accent-hover); background: var(--background-modifier-hover); }
-.passage-index .pi-crumb.is-current { color: var(--text-accent); font-weight: var(--font-semibold); background: hsla(var(--interactive-accent-hsl), 0.15); }
-.passage-index .pi-crumb-sep { color: var(--text-faint); }
-.passage-index .pi-trail-tools { display: flex; gap: 0; flex-shrink: 0; }
-.passage-index .pi-trail-tools .clickable-icon { padding: 2px; }
-.passage-index .pi-trail-tools svg { width: 13px; height: 13px; }
-
 /* "Start a note" in an empty passage group, and its window. */
 .passage-index .pi-start-note { color: var(--text-accent); }
 .pi-start-modal .pi-start-check { margin: 4px 0 8px; }
@@ -403,18 +383,6 @@ body.pi-verses-inline .markdown-preview-view.bible-chapter .el-h6 h6 { font-weig
 /* Main passage in the pane header: click or Ctrl+hover shows its text. */
 .passage-index .pi-main-ref { cursor: pointer; border-bottom: 1px dotted currentColor; padding-bottom: 1px; }
 .passage-index .pi-main-ref:hover { color: var(--text-accent); }
-/* The trail's list (click the footprints): its notes, × to remove one. */
-.passage-index .pi-trail-icon.clickable { cursor: pointer; }
-.passage-index .pi-trail-icon.clickable:hover { opacity: 1; }
-.passage-index .pi-trail-list { margin: 2px 0 6px; padding: 4px 6px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); }
-.passage-index .pi-trail-row { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: var(--font-ui-smaller); }
-.passage-index .pi-trail-num { color: var(--text-faint); min-width: 1.2em; text-align: right; }
-.passage-index .pi-trail-name { flex: 1 1 auto; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.passage-index .pi-trail-name:hover { color: var(--text-accent); }
-.passage-index .pi-trail-row.is-current .pi-trail-name { font-weight: 600; }
-.passage-index .pi-trail-here { color: var(--text-faint); font-style: italic; }
-.passage-index .pi-trail-remove { padding: 1px; }
-.passage-index .pi-trail-remove svg { width: 12px; height: 12px; }
 
 /* Connections: passages set aside for one centre (right-click a passage) */
 .passage-index .pi-star-link.is-aside .pi-star-line { opacity: 0.18; stroke-dasharray: 3 4; }
