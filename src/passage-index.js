@@ -224,6 +224,7 @@ class PassageIndex {
     this.opts = opts;
     this.files = new Map();  // path -> { path, refs: [...], main: [...] }
     this.byBook = new Map(); // book id -> Set(path)
+    this.mainByBook = new Map(); // book id -> Set(path) of notes whose main passage is in it (bug 9)
     this.version = 0;        // bumped on every change, so results can be reused until then
   }
 
@@ -288,6 +289,15 @@ class PassageIndex {
       if (!this.byBook.has(r.book)) this.byBook.set(r.book, new Set());
       this.byBook.get(r.book).add(path);
     }
+    for (const m of main) {
+      if (!this.mainByBook.has(m.book)) this.mainByBook.set(m.book, new Set());
+      this.mainByBook.get(m.book).add(path);
+    }
+  }
+
+  // The indexed notes whose main passage is in `book` (in index order).
+  *mainNotes(book) {
+    for (const p of this.mainByBook.get(book) || []) { const e = this.files.get(p); if (e) yield e; }
   }
 
   // Blank out text that looks like a reference but isn't a citation, keeping offsets.
@@ -325,6 +335,7 @@ class PassageIndex {
     const e = this.files.get(path);
     if (!e) return;
     for (const r of e.refs) this.byBook.get(r.book)?.delete(path);
+    for (const m of e.main) this.mainByBook.get(m.book)?.delete(path);
     this.files.delete(path);
     this.version++;
   }
@@ -541,9 +552,10 @@ class PassageIndex {
     const hitsMain = (r) => e.main.some((m) => overlaps(m, r) && !(r.v1 === null && m.v1 !== null));
 
     // A Uses row opens the target passage's own note (e.g. Isaiah 56v7), if there is one.
+    // Only notes with a main passage in the target's book can match (mainNotes, bug 9).
     const homeOf = (ref) => {
       let best = null;
-      for (const oe of this.files.values()) {
+      for (const oe of this.mainNotes(ref.book)) {
         if (oe.path === path) continue;
         const m = oe.main.find((x) => sameRange(x, ref)) || oe.main.find((x) => overlaps(x, ref) && lo(x) <= lo(ref) && hi(x) >= hi(ref));
         if (!m) continue;
@@ -631,7 +643,7 @@ class PassageIndex {
     const pe = this.files.get(row.path);
     if (!pe || !pe.main.length) return [];
     const out = [];
-    for (const oe of this.files.values()) {
+    for (const oe of this.mainNotes(row.target.book)) {
       if (oe.path === row.path || !oe.main.some((m) => overlaps(m, row.target))) continue;
       for (const it of oe.intertexts) {
         if (!!it.reverse !== !!row.reverse && pe.main.some((m) => overlaps(m, it.target))) out.push({ path: oe.path, line: it.line, lineText: it.lineText });
