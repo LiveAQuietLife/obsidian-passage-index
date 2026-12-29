@@ -1,10 +1,13 @@
-// Verse lookup against the stored BSB. Run: node test/bible.test.js [bibles/BSB.json]
+// Verse lookup against the stored BSB. Run: node test/bible.test.js [path to BSB.json]
+// The Bibles aren't in the repo; by default the project folder's bibles/BSB.json (next to repo/) is used.
 const fs = require("fs");
 const path = require("path");
 const { createReader, format } = require("../src/reader");
 const { passageText } = require("../src/bible");
 
-const file = process.argv[2] || path.join(__dirname, "..", "bibles", "BSB.json");
+const file = process.argv[2] || [path.join(__dirname, "..", "bibles", "BSB.json"), path.join(__dirname, "..", "..", "bibles", "BSB.json")]
+  .find((f) => fs.existsSync(f));
+if (!file) { console.error("Usage: node test/bible.test.js <BSB.json> (not found in bibles/ or ../bibles/)"); process.exit(1); }
 const bible = JSON.parse(fs.readFileSync(file, "utf8"));
 const reader = createReader();
 let pass = 0, fail = 0;
@@ -40,7 +43,8 @@ t = show("Isa 40:1-31");
 check("range capped at 12", t.verses.length === 12 && t.more === 19);
 t = show("Jude 9"); check("one-chapter book", t.ok && /Michael/.test(t.verses[0].text));
 t = show("Rev 1:21"); check("verse past chapter end", !t.ok);
-t = show("1 Enoch 1:9"); check("extra-biblical: no text", !t.ok && /doesn.t include this book/.test(t.note));
+// No downloadable translation has 1 Enoch, so the note says that (not "the BSB doesn't include it"; 0.6.2).
+t = show("1 Enoch 1:9"); check("extra-biblical: no text", !t.ok && /None of the translations/.test(t.note));
 
 t = show("Matt 2:6");
 check("closing quote stays on its line (Matt 2:6)", /Israel\.’”$/.test(t.verses[0].text), JSON.stringify(t.verses[0].text.slice(-30)));
