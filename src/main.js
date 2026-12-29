@@ -1121,6 +1121,25 @@ class PassageIndexPlugin extends Plugin {
       .map((f) => f.path);
   }
 
+  // What's already in a plan's folder when it isn't a Bible the wizard made there: the notes
+  // writeBible would replace, and the other files (Remove would trash them with the folder).
+  // Null when the folder is new or is already that wizard Bible (regenerating).
+  folderClash(plan) {
+    if ((this.settings.bibles || []).some((b) => b.base === plan.base)) return null;
+    const folder = this.app.vault.getAbstractFileByPath(normalizePath(plan.base));
+    if (!(folder instanceof TFolder)) return null;
+    const planned = new Set(plan.files.map((f) => normalizePath(f.path)));
+    const replaced = [], others = [];
+    const walk = (dir) => {
+      for (const c of dir.children) {
+        if (c instanceof TFolder) walk(c);
+        else (planned.has(c.path) ? replaced : others).push(c.path);
+      }
+    };
+    walk(folder);
+    return replaced.length || others.length ? { replaced, others } : null;
+  }
+
   // Write a plan's notes. Existing notes at the same paths are replaced (regenerate). The
   // translation's folder is added to the excluded folders first, so the index skips it.
   // onProgress(done, total); stops early if shouldStop() returns true. Returns notes written.
@@ -3149,8 +3168,43 @@ class BibleWizard extends Modal {
       if (conflicts.length > 6) ul.createEl("li", { text: `…and ${conflicts.length - 6} more` });
       if (st.options.main) w.createEl("p", { text: "To avoid this, go back and turn off \"Main translation\": every name then gets the translation added." });
     }
+    // A folder that already has notes the wizard didn't make: say what would be replaced, and
+    // hold the Create button until the user agrees.
+    const clash = this.plugin.folderClash(plan);
+    let agreed = !clash?.replaced.length, started = false;
+    let createBtn = null, w = null;
+    if (clash) {
+      w = status.createDiv({ cls: "pi-wizard-warning" });
+      const list = (paths) => {
+        const ul = w.createEl("ul");
+        for (const p of paths.slice(0, 6)) ul.createEl("li", { text: p });
+        if (paths.length > 6) ul.createEl("li", { text: `…and ${paths.length - 6} more` });
+      };
+      if (clash.replaced.length) {
+        w.createEl("p", { text: `${plan.base} already has ${plural(clash.replaced.length, "note")} at the same ${clash.replaced.length > 1 ? "paths" : "path"}. Creating replaces ${clash.replaced.length > 1 ? "them" : "it"}:` });
+        list(clash.replaced);
+      }
+      if (clash.others.length) {
+        w.createEl("p", { text: `${plan.base} ${clash.replaced.length ? "also has" : "already has"} ${plural(clash.others.length, clash.replaced.length ? "other file" : "file")}. ${clash.others.length > 1 ? "They're" : "It's"} left alone, but removing this Bible later (Settings → Bible) sends the whole folder to the trash, ${clash.others.length > 1 ? "them" : "it"} included.` });
+        list(clash.others);
+      }
+      w.createEl("p", { text: "To keep them, go back and choose another folder." });
+      if (clash.replaced.length) {
+        new Setting(w).setName("Replace these notes").addToggle((t) => t.setValue(false).onChange((v) => {
+          agreed = v;
+          if (!started) createBtn?.setDisabled(!v);
+        }));
+      }
+    }
     const progress = body.createDiv({ cls: "pi-wizard-progress" });
-    this.footer(body, { next: "Create", onNext: () => this.create(plan, progress, body) });
+    const footer = this.footer(body, { next: "Create", onNext: () => {
+      if (!agreed || started) return;
+      started = true;
+      w?.querySelectorAll("input").forEach((i) => { i.disabled = true; });
+      this.create(plan, progress, body);
+    } });
+    createBtn = footer.components.find((c) => c.buttonEl?.hasClass("mod-cta")) || null;
+    createBtn?.setDisabled(!agreed);
   }
 
   async create(plan, progress, body) {
