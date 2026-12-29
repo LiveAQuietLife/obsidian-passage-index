@@ -291,7 +291,7 @@ Turn on the apps you want in the right-click menu and the pop-up: **Logos**, **B
 
 ### Bible
 
-**Add a Bible to your vault** (optional) opens a wizard that writes a whole translation into your vault as notes: one note per chapter, each verse a small heading you can link to (`[[Revelation 1#12]]`). Options include section headings, footnotes, previous/next links, index notes, aliases and Breadcrumbs properties. The same download also saves the Translations tab's hidden copy, so the translation is ready for the verse pop-up too. The Bible's folder is excluded from the index automatically.
+**Add a Bible to your vault** (optional) opens a wizard that writes a whole translation into your vault as notes: one note per chapter, each verse a small heading you can link to (`[[Revelation 1#12]]`). Options include section headings, footnotes, previous/next links, index notes, aliases and Breadcrumbs properties. The same download also saves the Translations tab's hidden copy, so the translation is ready for the verse pop-up too. The Bible's folder is excluded from the index automatically. If the folder you choose already has notes the wizard didn't make, it lists them and asks before replacing any.
 
 Also here: how verse numbers look, opening chapters in reading view, and keeping Bibles out of Obsidian's search. Each Bible you've added can be opened, regenerated or removed (to the trash).
 
