@@ -205,6 +205,10 @@ class PassageIndexPlugin extends Plugin {
     this.index = new PassageIndex(this.reader, this.settings);
     this.ready = false;
     this.pending = new Map();
+    // Every window's <body>, so a settings change and unloading reach pop-outs (bug 6). Made
+    // here, before onLayoutReady: when the plugin is turned on in a running Obsidian (update,
+    // reload) that callback runs at once (0.6.3 failed there and never built the index).
+    this.verseBodies = new Set([document.body]);
 
     this.registerView(VIEW_TYPE, (leaf) => new PassagePane(leaf, this));
     this.registerView(STAR_VIEW, (leaf) => new StarView(leaf, this));
@@ -281,9 +285,6 @@ class PassageIndexPlugin extends Plugin {
     this.addSettingTab(this.settingTab);
 
     this.app.workspace.onLayoutReady(() => {
-      // Pop-out windows restored with the layout (opened before window-open was heard).
-      this.app.workspace.iterateAllLeaves((leaf) => { const b = leaf.view?.containerEl?.doc?.body; if (b) this.verseBodies.add(b); });
-      this.applyVerseStyle();
       // Listen for changes first, so a slow or failed build never leaves the index frozen.
       this.registerEvent(this.app.vault.on("modify", (f) => this.queue(f)));
       this.registerEvent(this.app.vault.on("create", (f) => this.queue(f)));
@@ -299,15 +300,19 @@ class PassageIndexPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("config-changed", (key) => { if (key === "userIgnoreFilters") this.ignoreFiltersChanged(); }));
       this.buildIndex();
       this.syncSearchExclusions().catch((e) => console.warn("Passage Index: couldn't update Excluded files:", e));
+      // Pop-out windows restored with the layout (opened before window-open was heard). Last,
+      // and guarded, so nothing here can stop the index from being built.
+      try {
+        this.app.workspace.iterateAllLeaves((leaf) => { const b = leaf.view?.containerEl?.doc?.body; if (b) this.verseBodies.add(b); });
+        this.applyVerseStyle();
+      } catch (e) { console.warn("Passage Index: couldn't style pop-out windows:", e); }
     });
     // Every note opened (from the pane, a link, a tab) goes on the Back/Forward list. Before
     // the refresh, so the arrows are right when the pane redraws.
     this.registerEvent(this.app.workspace.on("file-open", (file) => this.historyAdd(file)));
     this.registerEvent(this.app.workspace.on("file-open", () => this.refreshViews()));
     // Verse-number style for wizard chapter notes, as a class on <body> (styles.css), also in
-    // pop-out windows.
-    // Every window's <body> is remembered, so a settings change and unloading reach pop-outs (bug 6).
-    this.verseBodies = new Set([document.body]);
+    // pop-out windows (verseBodies, above).
     this.applyVerseStyle();
     this.registerEvent(this.app.workspace.on("window-open", (_w, win) => { this.verseBodies.add(win.document.body); this.applyVerseStyle(); }));
     this.registerEvent(this.app.workspace.on("window-close", (_w, win) => this.verseBodies.delete(win.document.body)));
