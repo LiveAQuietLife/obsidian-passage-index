@@ -2273,6 +2273,16 @@ ${was}` : `Section: ${b.s.title}`);
     this.hideVerse();
     const pop = label.ownerDocument.body.createDiv({ cls: "pi-verse-popup" });
     this.versePop = { el: pop, label, sticky };
+    // Opened in another window (the Connections tab): hear Esc, Ctrl release and outside
+    // clicks there too while it's open (bug 26). hideVerse removes them.
+    const popWin = label.ownerDocument.defaultView;
+    if (popWin && popWin !== this.keyWin && this.winHandlers) {
+      const h = this.winHandlers;
+      popWin.addEventListener("keydown", h.keydown);
+      popWin.addEventListener("keyup", h.keyup);
+      popWin.document.addEventListener("mousedown", h.mousedown);
+      this.versePop.win = popWin;
+    }
     pop.addEventListener("mouseenter", () => { if (this.versePop?.el === pop) this.versePop.sticky = false; });
     // Hide Obsidian's "Show in this note" tooltip while the pop-up is open (styles.css).
     label.ownerDocument.body.addClass("pi-verse-open");
@@ -2389,15 +2399,25 @@ ${was}` : `Section: ${b.s.title}`);
   }
 
   // Beside the pane (to its left in the right sidebar), level with the label, kept on screen.
+  // In the pane: beside the pane (left of it, else right). Elsewhere (the Connections tab,
+  // perhaps in its own window): beside the label itself (right of it, else left), since the
+  // pane's position means nothing there (bug 26). Always kept inside the label's window.
   placeVerse(pop, label) {
     const win = label.ownerDocument.defaultView || window;
-    const pane = this.containerEl.getBoundingClientRect();
     const at = label.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight, gap = 8;
-    let left = pane.left - w - gap;
-    if (left < gap) left = Math.min(pane.right + gap, win.innerWidth - w - gap);
+    let left;
+    if (this.containerEl.contains(label)) {
+      const pane = this.containerEl.getBoundingClientRect();
+      left = pane.left - w - gap;
+      if (left < gap) left = pane.right + gap;
+    } else {
+      left = at.right + gap;
+      if (left + w > win.innerWidth - gap) left = at.left - w - gap;
+    }
+    left = Math.max(gap, Math.min(left, win.innerWidth - w - gap));
     const top = Math.max(gap, Math.min(at.top - gap, win.innerHeight - h - gap));
-    pop.setCssProps({ "--pi-pop-left": `${Math.max(gap, left)}px`, "--pi-pop-top": `${top}px` });
+    pop.setCssProps({ "--pi-pop-left": `${left}px`, "--pi-pop-top": `${top}px` });
   }
 
   // Translation tabs in the pop-up header: one per downloaded translation (catalog order,
@@ -2455,6 +2475,12 @@ ${was}` : `Section: ${b.s.title}`);
 
   hideVerse() {
     window.clearTimeout(this.verseTimer);
+    const extra = this.versePop?.win, h = this.winHandlers;
+    if (extra && h) {
+      extra.removeEventListener("keydown", h.keydown);
+      extra.removeEventListener("keyup", h.keyup);
+      extra.document.removeEventListener("mousedown", h.mousedown);
+    }
     this.versePop?.el.ownerDocument.body.removeClass("pi-verse-open");
     this.versePop?.el.remove();
     this.versePop = null;
